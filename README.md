@@ -1,6 +1,6 @@
 # MiniPLE Challenge: Track E
 
-**Instruction tuning a 146M-parameter language model** · Sapienza Università di Roma, 2026/2027 · team *A wild Gengar Appears!*
+**Instruction tuning a 146M-parameter language model** · Final project of Foundations of Data Science, Sapienza Università di Roma, 2026/2027 · team *A wild Gengar Appears!*
 
 Track E asks whether supervised fine-tuning (SFT) can turn the supplied 50B-token
 MiniPLE base model into a model that follows instructions, and what it costs the
