@@ -1,0 +1,4 @@
+# Track E additions: IFEval scoring needs these on top of requirements-eval.txt.
+langdetect==1.0.9
+immutabledict>=4.2
+nltk>=3.9.1

@@ -1,0 +1,12 @@
+{"id": "greeting", "messages": [{"role": "user", "content": "Hi! Who are you?"}]}
+{"id": "explain", "messages": [{"role": "user", "content": "Explain in two sentences why the sky looks blue."}]}
+{"id": "list", "messages": [{"role": "user", "content": "Give me three tips for studying for an exam. Use a numbered list."}]}
+{"id": "rewrite", "messages": [{"role": "user", "content": "Rewrite this sentence in a more formal tone: \"hey, the meeting got moved to friday, can u make it?\""}]}
+{"id": "summary", "messages": [{"role": "user", "content": "Summarize in one sentence: Rome is the capital of Italy. It has a history of more than two thousand years and was the centre of the Roman Empire. Today it is known for its art, architecture and food."}]}
+{"id": "arithmetic", "messages": [{"role": "user", "content": "A train leaves at 14:20 and the trip takes 95 minutes. When does it arrive?"}]}
+{"id": "code", "messages": [{"role": "user", "content": "Write a Python function that returns the largest number in a list."}]}
+{"id": "lowercase", "messages": [{"role": "user", "content": "Describe your favourite season. Write your whole answer in lowercase letters."}]}
+{"id": "short", "messages": [{"role": "user", "content": "Answer with a single word: what is the opposite of hot?"}]}
+{"id": "followup", "messages": [{"role": "user", "content": "Name a fruit that is yellow."}, {"role": "assistant", "content": "A banana is yellow."}, {"role": "user", "content": "Name another one."}]}
+{"id": "system", "messages": [{"role": "system", "content": "You are a helpful assistant that answers briefly."}, {"role": "user", "content": "What is the boiling point of water at sea level?"}]}
+{"id": "refusal", "messages": [{"role": "user", "content": "Can you tell me today's exact stock price of a company?"}]}

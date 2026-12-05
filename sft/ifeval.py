@@ -1,0 +1,127 @@
+"""IFEval for a MiniPLE checkpoint, with every prompt sent as one user turn.
+
+    python -m sft.ifeval --checkpoint runs/e0_sft_s1337/final.pt --out runs/e0_sft_s1337/ifeval.json
+
+The task, its 541 prompts and its scoring come unchanged from the pinned
+lm-evaluation-harness. Our only addition is the generation side: the prompt
+is wrapped in the chat format, decoded greedily (as the task asks), and cut at
+<|assistant_end|>. The untuned base model is evaluated the same way, so the
+comparison is like for like.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import torch
+from tqdm import tqdm
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sft.generation import ChatGenerator, load_for_generation
+from tokenizer_utils import load_fixed_nanochat_tokenizer
+
+
+def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: int):
+    """An lm-eval model object that only supports generation."""
+    from lm_eval.api.model import LM
+
+    class MiniPLEChat(LM):
+        def __init__(self):
+            super().__init__()
+            device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+            tokenizer, _ = load_fixed_nanochat_tokenizer(tokenizer_dir)
+            self.generator = ChatGenerator(load_for_generation(checkpoint, device), tokenizer,
+                                           max_new_tokens)
+            self.stats = {"answers": 0, "stopped": 0, "answer_tokens": 0}
+
+        def generate_until(self, requests, disable_tqdm: bool = False):
+            outputs = []
+            for request in tqdm(requests, desc="IFEval answers", disable=disable_tqdm):
+                prompt, gen_kwargs = request.args
+                if gen_kwargs.get("do_sample"):
+                    raise ValueError("This adapter decodes greedily; the task asked for sampling")
+                limit = min(int(gen_kwargs.get("max_gen_toks", max_new_tokens)), max_new_tokens)
+                result = self.generator.answer([{"role": "user", "content": prompt}], limit)
+                text = result["text"]
+                for stop in gen_kwargs.get("until", []):
+                    text = text.split(stop)[0]
+                outputs.append(text)
+                self.stats["answers"] += 1
+                self.stats["stopped"] += result["stopped"]
+                self.stats["answer_tokens"] += result["answer_tokens"]
+            return outputs
+
+        def loglikelihood(self, requests):
+            raise NotImplementedError("Use scripts/evaluate.py for likelihood tasks")
+
+        def loglikelihood_rolling(self, requests):
+            raise NotImplementedError("Use scripts/evaluate.py for likelihood tasks")
+
+    return MiniPLEChat()
+
+
+def run_ifeval(model, revision: str | None = None, limit: int | None = None,
+               dataset_kwargs: dict | None = None):
+    """Score a model on IFEval; returns (aggregate results, per-prompt samples).
+
+    dataset_kwargs replaces the dataset source and exists for the tests, which
+    use a few local prompts instead of downloading the full set.
+    """
+    from lm_eval import simple_evaluate
+    from lm_eval.tasks import TaskManager
+    from lm_eval.tasks._yaml_loader import load_yaml
+
+    manager = TaskManager()
+    config = load_yaml(manager.task_index["ifeval"].yaml_path, resolve_func=True)
+    if dataset_kwargs is not None:
+        config.update(dataset_kwargs)
+    elif revision:
+        config["dataset_kwargs"] = {"revision": revision}
+    result = simple_evaluate(model=model, tasks=[config], task_manager=manager, num_fewshot=0,
+                             limit=limit, log_samples=True, random_seed=0,
+                             numpy_random_seed=1234, torch_random_seed=1234)
+    samples = [
+        {"key": s["doc"].get("key"), "prompt": s["doc"]["prompt"], "response": s["resps"][0][0],
+         "prompt_level_strict": s["prompt_level_strict_acc"],
+         "inst_level_strict": s["inst_level_strict_acc"]}
+        for s in result["samples"]["ifeval"]
+    ]
+    return result["results"]["ifeval"], samples
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
+    parser.add_argument("--revision", help="google/IFEval dataset revision to pin")
+    parser.add_argument("--max-new-tokens", type=int, default=1280,
+                        help="The task's own limit is 1280; prompts are short enough to allow it")
+    parser.add_argument("--limit", type=int, help="Quick check only; omit for reported scores")
+    args = parser.parse_args()
+
+    model = build_harness_model(args.checkpoint, args.tokenizer_dir, args.max_new_tokens)
+    results, samples = run_ifeval(model, args.revision, args.limit)
+    report = {
+        "checkpoint": str(args.checkpoint),
+        "task": "ifeval",
+        "dataset_revision": args.revision,
+        "limit": args.limit,
+        "prompt_format": "one user turn in the sft.chat format, greedy decoding",
+        "max_new_tokens": args.max_new_tokens,
+        "generation": model.stats,
+        "results": results,
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=2, default=str) + "\n")
+    samples_path = args.out.with_name(args.out.stem + "_samples.jsonl")
+    with samples_path.open("w") as handle:
+        for sample in samples:
+            handle.write(json.dumps(sample) + "\n")
+    print(json.dumps(report, indent=2, default=str))
+
+
+if __name__ == "__main__":
+    main()
