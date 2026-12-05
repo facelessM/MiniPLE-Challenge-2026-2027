@@ -1,6 +1,6 @@
 # Working in the MiniPLE student assignment
 
-Read `README.md`, `docs/PROTOCOL.md`, the chosen section of `docs/TRACKS.md`, and the relevant code before editing. The student's stated track, approved resource allocation, and current experiment proposal define the task. If the track is unclear, inspect existing work and ask one focused question while doing safe setup checks.
+Read `ASSIGNMENT.md` (the course handout), `docs/PROTOCOL.md`, the chosen section of `docs/TRACKS.md`, and the relevant code before editing. The student's stated track, approved resource allocation, and current experiment proposal define the task. If the track is unclear, inspect existing work and ask one focused question while doing safe setup checks.
 
 ## Help the student conduct an experiment
 

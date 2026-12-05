@@ -1,6 +1,6 @@
 # Study guide and primary references
 
-Start with the [assignment](../README.md) and [code guide](CODE_GUIDE.md). This guide prepares you to choose and defend an experiment; the assignment's comparison rules determine whether results are comparable. Sources checked on **2026-11-07**. Pin the exact code and dataset revisions used in your work because online repositories change.
+Start with the [assignment](../ASSIGNMENT.md) and [code guide](CODE_GUIDE.md). This guide prepares you to choose and defend an experiment; the assignment's comparison rules determine whether results are comparable. Sources checked on **2026-11-07**. Pin the exact code and dataset revisions used in your work because online repositories change.
 
 ## 1. Understand the baseline before changing it
 
