@@ -66,8 +66,7 @@ out `smol-constraints`, which is written in the style of IFEval, our test set.
   loses its end token.
 
 The selection depends only on hashes, so the same recipe gives the same data on any
-machine. The first preparation prints the dataset revisions it used; we then pin them
-in the recipe.
+machine. The recipe pins the SmolTalk and IFEval dataset revisions.
 
 ### Training
 

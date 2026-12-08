@@ -2,7 +2,7 @@
   "name": "e0_smoltalk",
   "description": "Plain SFT data for Experiment 0: general multi-turn chat from SmolTalk, without its IFEval-style constraint subset.",
   "dataset": "HuggingFaceTB/smoltalk",
-  "revision": null,
+  "revision": "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa",
   "subsets": {
     "smol-magpie-ultra": 48000,
     "everyday-conversations": 2000
@@ -12,7 +12,7 @@
   "seed": 1337,
   "leak_check": {
     "dataset": "google/IFEval",
-    "revision": null,
+    "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
     "ngram_words": 13
   }
 }
