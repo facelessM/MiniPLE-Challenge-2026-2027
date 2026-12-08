@@ -51,7 +51,8 @@ prefix the model saw in training ([sft/chat.py](sft/chat.py)).
 The recipe [sft/recipes/e0_smoltalk.json](sft/recipes/e0_smoltalk.json) takes about
 50,000 conversations from [SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smoltalk):
 48,000 from `smol-magpie-ultra` and up to 2,000 from `everyday-conversations`. We leave
-out `smol-constraints`, which is written in the style of IFEval, our test set.
+out `smol-constraints`, which is written in the style of IFEval, our instruction-following
+evaluation.
 
 [sft/prepare.py](sft/prepare.py) applies these rules and counts every drop in
 `manifest.json`:
@@ -92,7 +93,7 @@ requires.
 
 | Measure | Tool | Role |
 |---|---|---|
-| IFEval, 541 prompts, prompt-level strict accuracy | [sft/ifeval.py](sft/ifeval.py) | Instruction following, main metric |
+| IFEval, prompt-level strict accuracy (dev 270 / test 271 of 541 prompts) | [sft/ifeval.py](sft/ifeval.py) | Instruction following, main metric |
 | IFEval instruction-level and loose accuracy | same | Reported next to it |
 | HellaSwag, PIQA, ARC-Easy, ARC-Challenge | [scripts/evaluate.py](scripts/evaluate.py) (course) | Retention of base skills |
 | Dev assistant loss | [sft/train.py](sft/train.py) | Training health; logged for the base model at step 0 |
@@ -101,8 +102,12 @@ requires.
 IFEval's task, prompts and scoring come unchanged from the pinned lm-evaluation-harness.
 Our adapter only sends each prompt as one user turn, decodes greedily as the task asks
 and cuts the answer at `<|assistant_end|>`. The base model is evaluated the same way.
-IFEval is our untouched test set: it is never used to pick settings, and it is the
-reason for the overlap check in the data.
+The 541 prompts are split once into a development half (270) and a test half (271) by
+[sft/ifeval_split.py](sft/ifeval_split.py); the frozen split, with its dataset revision
+and per-instruction-type counts, is [sft/ifeval_split.json](sft/ifeval_split.json).
+Every decision uses dev (`--split dev`); the test half is scored once, for the final
+report, and `sft.ifeval` refuses to overwrite a test result. All 541 prompts are still
+used for the overlap check in the data.
 
 ## Setup
 
@@ -132,7 +137,7 @@ SEED=1337 bash experiments/e0_plain_sft.sh                        # full run and
 
 Each run writes to its own directory under `runs/`, which the trainer refuses to
 reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl`,
-`final.pt`, `summary.json`, then `ifeval.json` with its per-prompt answers,
+`final.pt`, `summary.json`, then `ifeval_dev.json` with its per-prompt answers,
 `benchmarks.json` and `demo_answers.jsonl`. Data and runs stay out of Git.
 
 ## Code layout
@@ -145,6 +150,7 @@ reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl
 | `sft/train.py` | Fine-tuning loop, dev evaluation, checkpoint |
 | `sft/generation.py` | Greedy chat generation (cached on CUDA, plain on CPU) |
 | `sft/ifeval.py`, `sft/sample.py` | IFEval adapter and fixed-prompt answers |
+| `sft/ifeval_split.py`, `sft/ifeval_split.json` | The frozen IFEval dev/test split |
 | `experiments/` | One launch script per experiment, and the ledger |
 | `tests/test_sft_*.py` | CPU checks: masks, shift, padding, accumulation, a short full run |
 | everything else | The course starter, unchanged apart from the moved handout |

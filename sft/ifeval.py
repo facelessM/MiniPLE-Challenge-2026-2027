@@ -1,9 +1,12 @@
 """IFEval for a MiniPLE checkpoint, with every prompt sent as one user turn.
 
-    python -m sft.ifeval --checkpoint runs/e0_sft_s1337/final.pt --out runs/e0_sft_s1337/ifeval.json
+    python -m sft.ifeval --split dev --checkpoint runs/e0_sft_s1337/final.pt --out runs/e0_sft_s1337/ifeval_dev.json
 
-The task, its 541 prompts and its scoring come unchanged from the pinned
-lm-evaluation-harness. Our only addition is the generation side: the prompt
+The task, its prompts and its scoring come unchanged from the pinned
+lm-evaluation-harness. --split picks the frozen dev or test half of the 541
+prompts from sft/ifeval_split.json (made once by sft.ifeval_split), at the
+dataset revision recorded there. Dev is for decisions; test is scored once
+for the final report, and an existing test result is never overwritten. Our only addition is the generation side: the prompt
 is wrapped in the chat format, decoded greedily (as the task asks), and cut at
 <|assistant_end|>. The untuned base model is evaluated the same way, so the
 comparison is like for like.
@@ -11,6 +14,7 @@ comparison is like for like.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -20,6 +24,7 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sft.generation import ChatGenerator, load_for_generation
+from sft.ifeval_split import load_split
 from tokenizer_utils import load_fixed_nanochat_tokenizer
 
 
@@ -63,8 +68,11 @@ def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: i
 
 
 def run_ifeval(model, revision: str | None = None, limit: int | None = None,
-               dataset_kwargs: dict | None = None):
+               dataset_kwargs: dict | None = None, indices: list[int] | None = None):
     """Score a model on IFEval; returns (aggregate results, per-prompt samples).
+
+    indices selects prompts by their row in the dataset (the harness's own
+    selection mechanism), so the frozen split is scored without touching the task.
 
     dataset_kwargs replaces the dataset source and exists for the tests, which
     use a few local prompts instead of downloading the full set.
@@ -80,7 +88,8 @@ def run_ifeval(model, revision: str | None = None, limit: int | None = None,
     elif revision:
         config["dataset_kwargs"] = {"revision": revision}
     result = simple_evaluate(model=model, tasks=[config], task_manager=manager, num_fewshot=0,
-                             limit=limit, log_samples=True, random_seed=0,
+                             limit=limit, samples=None if indices is None else {"ifeval": indices},
+                             log_samples=True, random_seed=0,
                              numpy_random_seed=1234, torch_random_seed=1234)
     samples = [
         {"key": s["doc"].get("key"), "prompt": s["doc"]["prompt"], "response": s["resps"][0][0],
@@ -96,18 +105,34 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
-    parser.add_argument("--revision", help="google/IFEval dataset revision to pin")
+    parser.add_argument("--split", choices=("dev", "test"), required=True,
+                        help="Frozen half of IFEval to score; test is scored once, at the end")
+    parser.add_argument("--split-file", type=Path, default=Path("sft/ifeval_split.json"))
     parser.add_argument("--max-new-tokens", type=int, default=1280,
                         help="The task's own limit is 1280; prompts are short enough to allow it")
-    parser.add_argument("--limit", type=int, help="Quick check only; omit for reported scores")
+    parser.add_argument("--limit", type=int,
+                        help="Quick check on the first N prompts of the split; omit for reported scores")
     args = parser.parse_args()
+    if args.split == "test" and args.out.exists():
+        parser.error(f"{args.out} exists; the test split is scored once and never overwritten")
+    if args.split == "test" and args.limit is not None:
+        parser.error("--limit is for dev quick checks; the test split is scored whole, once")
 
+    revision, indices, keys = load_split(args.split_file, args.split)
+    if args.limit is not None:
+        indices, keys = indices[:args.limit], keys[:args.limit]
     model = build_harness_model(args.checkpoint, args.tokenizer_dir, args.max_new_tokens)
-    results, samples = run_ifeval(model, args.revision, args.limit)
+    results, samples = run_ifeval(model, revision, indices=indices)
+    if sorted(s["key"] for s in samples) != sorted(keys):
+        raise SystemExit("Scored prompts differ from the frozen split; the dataset revision may not match")
     report = {
         "checkpoint": str(args.checkpoint),
         "task": "ifeval",
-        "dataset_revision": args.revision,
+        "dataset_revision": revision,
+        "split": args.split,
+        "split_file": str(args.split_file),
+        "split_keys_sha256": hashlib.sha256(json.dumps(sorted(keys)).encode()).hexdigest(),
+        "prompts": len(samples),
         "limit": args.limit,
         "prompt_format": "one user turn in the sft.chat format, greedy decoding",
         "max_new_tokens": args.max_new_tokens,

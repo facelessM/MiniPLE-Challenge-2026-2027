@@ -8,7 +8,8 @@ Every decision is deterministic and recorded in manifest.json:
   are dropped and counted by reason;
 * exact duplicates are dropped across all subsets;
 * any conversation whose user turns share a 13-word sequence with an IFEval
-  prompt is dropped, because IFEval is our untouched test set;
+  prompt is dropped, because IFEval (its dev and test halves) is our
+  instruction-following evaluation;
 * train, dev and test are split by a hash of the conversation, before
   tokenization, so the same conversation can never appear in two splits: dev
   takes the first dev_fraction of the hash range, test the next test_fraction
