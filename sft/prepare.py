@@ -9,8 +9,10 @@ Every decision is deterministic and recorded in manifest.json:
 * exact duplicates are dropped across all subsets;
 * any conversation whose user turns share a 13-word sequence with an IFEval
   prompt is dropped, because IFEval is our untouched test set;
-* train and dev are split by a hash of the conversation, before tokenization,
-  so the same conversation can never appear in both;
+* train, dev and test are split by a hash of the conversation, before
+  tokenization, so the same conversation can never appear in two splits: dev
+  takes the first dev_fraction of the hash range, test the next test_fraction
+  (0 when the recipe has none), train the rest;
 * conversations longer than the context are dropped, never truncated, so no
   answer loses its end-of-turn token.
 """
@@ -44,8 +46,13 @@ def word_ngrams(text: str, n: int) -> set[tuple[str, ...]]:
     return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}
 
 
-def is_dev(key: str, dev_fraction: float) -> bool:
-    return int(key[:8], 16) / 2**32 < dev_fraction
+def split_of(key: str, recipe: dict) -> str:
+    position = int(key[:8], 16) / 2**32
+    if position < recipe["dev_fraction"]:
+        return "dev"
+    if position < recipe["dev_fraction"] + recipe.get("test_fraction", 0.0):
+        return "test"
+    return "train"
 
 
 def sample_rank(key: str, seed: int) -> str:
@@ -56,13 +63,15 @@ def select_conversations(subsets, recipe, tokenizer, leak_prompts):
     """Apply the recipe to raw rows.
 
     subsets maps a subset name to an iterable of raw message lists, in the
-    recipe's order. Returns (train_rows, dev_rows, index_rows, stats).
+    recipe's order. Returns (splits, index_rows, stats), where splits maps
+    "train", "dev" and "test" to lists of (ids, mask).
     """
     tokens = ChatTokens.from_tokenizer(tokenizer)
     n = recipe["leak_check"]["ngram_words"]
     leak_ngrams = set().union(*(word_ngrams(p, n) for p in leak_prompts))
     seen = set()
-    train, dev, index, stats = [], [], [], {}
+    splits = {"train": [], "dev": [], "test": []}
+    index, stats = [], {}
 
     for name, rows in subsets.items():
         wanted = recipe["subsets"][name]
@@ -97,15 +106,15 @@ def select_conversations(subsets, recipe, tokenizer, leak_prompts):
             if len(ids) > recipe["max_tokens"]:
                 counts["longer than context"] += 1
                 continue
-            split = "dev" if is_dev(key, recipe["dev_fraction"]) else "train"
-            (dev if split == "dev" else train).append((ids, mask))
+            split = split_of(key, recipe)
+            splits[split].append((ids, mask))
             index.append({"split": split, "subset": name, "key": key,
                           "tokens": len(ids), "assistant_tokens": int(sum(mask))})
             counts[f"kept {split}"] += 1
             kept += 1
         counts["requested"] = wanted
         stats[name] = dict(counts)
-    return train, dev, index, stats
+    return splits, index, stats
 
 
 def split_summary(rows) -> dict:
@@ -161,12 +170,14 @@ def main():
                                                         revision=revision))
         for name in recipe["subsets"]
     }
-    train, dev, index, stats = select_conversations(subsets, recipe, tokenizer, leak_prompts)
-    if not train or not dev:
-        raise SystemExit("Recipe produced an empty train or dev split")
+    splits, index, stats = select_conversations(subsets, recipe, tokenizer, leak_prompts)
+    names = ["train", "dev"] + (["test"] if recipe.get("test_fraction", 0.0) > 0 else [])
+    empty = [name for name in names if not splits[name]]
+    if empty:
+        raise SystemExit(f"Recipe produced an empty split: {', '.join(empty)}")
 
-    write_split(out_dir, "train", train)
-    write_split(out_dir, "dev", dev)
+    for name in names:
+        write_split(out_dir, name, splits[name])
     with (out_dir / "index.jsonl").open("w") as handle:
         for row in index:
             handle.write(json.dumps(row) + "\n")
@@ -179,13 +190,12 @@ def main():
         "leak_check_prompts": len(leak_prompts),
         "tokenizer_sha256": sha256_file(tokenizer_path),
         "per_subset": stats,
-        "train": split_summary(train),
-        "dev": split_summary(dev),
+        **{name: split_summary(splits[name]) for name in names},
         "files": {p.name: sha256_file(p) for p in files},
         "seconds": round(time.time() - started, 1),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(json.dumps({k: manifest[k] for k in ("per_subset", "train", "dev")}, indent=2))
+    print(json.dumps({k: manifest[k] for k in ["per_subset", *names]}, indent=2))
 
 
 if __name__ == "__main__":

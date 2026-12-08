@@ -8,6 +8,7 @@
     "everyday-conversations": 2000
   },
   "dev_fraction": 0.02,
+  "test_fraction": 0.02,
   "max_tokens": 2048,
   "seed": 1337,
   "leak_check": {

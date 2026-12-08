@@ -61,7 +61,8 @@ out `smol-constraints`, which is written in the style of IFEval, our test set.
 - exact duplicates are dropped across subsets, after ignoring case and spacing;
 - any conversation whose user turns share a 13-word sequence with an IFEval prompt is
   dropped;
-- train and dev (2%) are split by a hash of the conversation, before tokenization;
+- train, dev (2%) and test (2%) are split by a hash of the conversation, before
+  tokenization; dev guides decisions, test is kept for the final held-out loss;
 - conversations longer than 2,048 tokens are dropped, never truncated, so no answer
   loses its end token.
 

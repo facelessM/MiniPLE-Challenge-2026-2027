@@ -27,9 +27,9 @@ def chat(question, answer):
     return [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
 
 
-def recipe(**subsets):
-    return {"subsets": subsets, "seed": 1, "dev_fraction": 0.3, "max_tokens": 64,
-            "leak_check": {"ngram_words": 13}}
+def recipe(test_fraction=0.0, **subsets):
+    return {"subsets": subsets, "seed": 1, "dev_fraction": 0.3, "test_fraction": test_fraction,
+            "max_tokens": 64, "leak_check": {"ngram_words": 13}}
 
 
 class SelectionTest(unittest.TestCase):
@@ -43,8 +43,9 @@ class SelectionTest(unittest.TestCase):
         ]
 
     def test_filters_are_applied_and_counted(self):
-        train, dev, index, stats = select_conversations(
+        splits, index, stats = select_conversations(
             {"a": self.rows()}, recipe(a=1000), TOKENIZER, [LEAK])
+        train, dev = splits["train"], splits["dev"]
         counts = stats["a"]
         self.assertEqual(counts["read"], 45)
         self.assertEqual(counts["duplicate"], 2)
@@ -54,17 +55,35 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(len(train) + len(dev), 40)
         self.assertEqual(len({row["key"] for row in index}), 40)
         self.assertTrue(all(len(ids) <= 64 for ids, _ in train + dev))
+        self.assertEqual(splits["test"], [])
+
+    def test_train_dev_and_test_are_disjoint_and_stable(self):
+        rows = [chat(f"Question number {i}?", f"Answer {i}.") for i in range(200)]
+        splits, index, _ = select_conversations({"a": rows}, recipe(0.3, a=200), TOKENIZER, [LEAK])
+        keys = {name: {row["key"] for row in index if row["split"] == name}
+                for name in ("train", "dev", "test")}
+        self.assertTrue(all(keys.values()))
+        self.assertEqual(sum(len(k) for k in keys.values()), 200)
+        self.assertEqual(len(set().union(*keys.values())), 200)
+        for name in keys:
+            self.assertEqual(len(splits[name]), len(keys[name]))
+        # Adding a test split takes conversations from train only: dev is unchanged.
+        _, without_test, _ = select_conversations({"a": rows}, recipe(a=200), TOKENIZER, [LEAK])
+        self.assertEqual({r["key"] for r in without_test if r["split"] == "dev"}, keys["dev"])
+        _, reordered, _ = select_conversations({"a": list(reversed(rows))}, recipe(0.3, a=200),
+                                               TOKENIZER, [LEAK])
+        self.assertEqual(reordered, index)
 
     def test_selection_is_deterministic_and_respects_the_count(self):
         first = select_conversations({"a": self.rows()}, recipe(a=10), TOKENIZER, [LEAK])
         second = select_conversations({"a": reversed(self.rows())}, recipe(a=10), TOKENIZER, [LEAK])
-        self.assertEqual(len(first[2]), 10)
-        self.assertEqual(first[2], second[2])
+        self.assertEqual(len(first[1]), 10)
+        self.assertEqual(first[1], second[1])
 
     def test_duplicates_are_removed_across_subsets(self):
         rows = [chat(f"Question number {i}?", f"Answer {i}.") for i in range(5)]
-        _, _, index, stats = select_conversations({"a": rows, "b": list(rows)}, recipe(a=5, b=5),
-                                                   TOKENIZER, [LEAK])
+        _, index, stats = select_conversations({"a": rows, "b": list(rows)}, recipe(a=5, b=5),
+                                                TOKENIZER, [LEAK])
         self.assertEqual(len(index), 5)
         self.assertEqual(stats["b"]["duplicate"], 5)
 
@@ -115,7 +134,7 @@ class PrepareCommandTest(unittest.TestCase):
             recipe_path = tmp / "recipe.json"
             recipe_path.write_text(json.dumps({
                 "name": "tiny", "dataset": "test/chat", "revision": None, "subsets": {"a": 20},
-                "dev_fraction": 0.2, "max_tokens": 64, "seed": 1,
+                "dev_fraction": 0.2, "test_fraction": 0.2, "max_tokens": 64, "seed": 1,
                 "leak_check": {"dataset": "test/ifeval", "revision": None, "ngram_words": 13}}))
             out = tmp / "out"
             argv = ["prepare", "--recipe", str(recipe_path), "--out-dir", str(out),
@@ -127,11 +146,12 @@ class PrepareCommandTest(unittest.TestCase):
 
             manifest = json.loads((out / "manifest.json").read_text())
             self.assertEqual(manifest["dataset_revision"], "abc123")
-            self.assertEqual(manifest["train"]["conversations"] + manifest["dev"]["conversations"], 20)
+            self.assertEqual(sum(manifest[s]["conversations"] for s in ("train", "dev", "test")), 20)
             self.assertEqual(set(manifest["files"]), {
-                "train_tokens.bin", "train_mask.bin", "train_offsets.npy",
-                "dev_tokens.bin", "dev_mask.bin", "dev_offsets.npy", "index.jsonl"})
-            self.assertEqual(len(ConversationSplit(out, "train")), manifest["train"]["conversations"])
+                f"{s}_{f}" for s in ("train", "dev", "test")
+                for f in ("tokens.bin", "mask.bin", "offsets.npy")} | {"index.jsonl"})
+            for s in ("train", "dev", "test"):
+                self.assertEqual(len(ConversationSplit(out, s)), manifest[s]["conversations"])
 
 
 if __name__ == "__main__":
