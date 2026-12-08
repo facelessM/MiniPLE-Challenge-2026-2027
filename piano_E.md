@@ -85,7 +85,7 @@ Nothing else can start without these.
 **1A. Before the control launches** (small code; all of it is on the critical path)
 - Pin the dataset revisions in `sft/recipes/e0_smoltalk.json` (now `null`, for both the dataset and the IFEval leak check); pin the IFEval revision used for scoring to the same one.
 - Add a third split (test) to `sft/prepare.py`: e.g. dev 1% / test 1%, by conversation hash. This must exist **before** `sft.prepare` runs, because it changes which conversations land in train.
-- IFEval dev/test subset: a frozen, stratified split of the 541 prompts (option in `sft/ifeval.py`; today only `--limit` exists). Fix the sizes now and write the smallest detectable difference in the pre-registration: for example, with 360 test prompts and 20% accuracy the binomial standard error is √(0.2·0.8/360) ≈ 2.1 points (unpaired), so differences of a few points are within noise and the loss-versus-r curve is the more sensitive evidence. Change `experiments/e0_base_eval.sh` and `e0_plain_sft.sh` so they score **dev only** until Phase 5; the test split is scored once, at the end. Every Phase 1–4 decision uses dev.
+- IFEval dev/test subset: a frozen split of the 541 prompts, **270 dev / 271 test** (team decision, 8 Dec 2026: balanced, because dev IFEval is also used for decisions such as base vs SFT and the interpolation coefficient). Rule: prompts ranked by SHA256("1337:<key>"), the first 270 are dev; not stratified, because a prompt carries 1–3 instruction types (305 / 179 / 57 prompts), but all 25 types appear in both halves and the per-type counts are stored in `sft/ifeval_split.json`. `sft/ifeval.py --split dev|test` scores one half. Write the smallest detectable difference in the pre-registration: for example, with 271 test prompts and 20% accuracy (illustrative, not measured) the binomial standard error is √(0.2·0.8/271) ≈ 2.4 points (unpaired), so differences of a few points are within noise and the loss-versus-r curve is the more sensitive evidence. Change `experiments/e0_base_eval.sh` and `e0_plain_sft.sh` so they score **dev only** until Phase 5; the test split is scored once, at the end. Every Phase 1–4 decision uses dev.
 - Optional: MinHash near-duplicate removal in `sft/prepare.py`; if skipped, declare that only exact duplicates are removed and decontamination checks user turns only (`TRACKS.md:63` asks for near-duplicate removal).
 - Overfit test: a tiny batch to ~0 loss.
 - Extend `run.json` with GPU UUID, driver, FlashAttention/Liger versions, compile flags, thread counts, peak reserved memory (PROTOCOL:58), or save an `nvidia-smi` and version dump per run.
@@ -172,9 +172,9 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 
 **Phase 1: Plain SFT control**
 - [x] SFT package written (`sft/`: chat, data, prepare, train, generation, ifeval, sample) *(not yet run)*
-- [ ] 1A Dataset and IFEval revisions pinned
-- [ ] 1A Test split added to `prepare` (before `prepare` runs)
-- [ ] 1A IFEval dev/test subset option; launchers score dev only
+- [x] 1A Dataset and IFEval revisions pinned (smoltalk `5feaf2fd…`, IFEval `966cd895…`)
+- [x] 1A Test split added to `prepare` (before `prepare` runs): dev 2% / test 2%
+- [x] 1A IFEval dev/test subset option; launchers score dev only (`sft/ifeval_split.json`: 270 dev / 271 test, seed 1337)
 - [ ] 1A (optional) MinHash near-duplicate removal, or limit declared
 - [ ] 1A Overfit test
 - [ ] 1A `run.json` extended with hardware/software details
