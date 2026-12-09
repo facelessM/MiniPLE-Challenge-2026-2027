@@ -97,17 +97,35 @@ requires.
 | IFEval instruction-level and loose accuracy | same | Reported next to it |
 | HellaSwag, PIQA, ARC-Easy, ARC-Challenge | [scripts/evaluate.py](scripts/evaluate.py) (course) | Retention of base skills |
 | Dev assistant loss | [sft/train.py](sft/train.py) | Training health; logged for the base model at step 0 |
+| Held-out assistant loss, dev or test, per conversation | [sft/heldout_loss.py](sft/heldout_loss.py) | Same loss as training, with per-conversation rows for paired comparisons |
+| Frozen L2 validation CE (course protocol, batch 20) | [sft/evaluate_l2.py](sft/evaluate_l2.py) | What fine-tuning costs on ordinary web text |
+| Paired bootstrap 95% intervals, B − A | [sft/compare.py](sft/compare.py) | Differences in IFEval and held-out loss between two checkpoints |
+| Cached vs plain generation | [sft/check_generation.py](sft/check_generation.py) | Must report identical answers before IFEval numbers are trusted |
 | 12 fixed prompts | [sft/sample.py](sft/sample.py) | Examples for the report, not a score |
 
 IFEval's task, prompts and scoring come unchanged from the pinned lm-evaluation-harness.
 Our adapter only sends each prompt as one user turn, decodes greedily as the task asks
-and cuts the answer at `<|assistant_end|>`. The base model is evaluated the same way.
+and cuts the answer at `<|assistant_end|>`. The base model is evaluated the same way,
+and also with `--prompt-format raw` (`<|bos|>` and the plain prompt, as in pretraining),
+because it never saw the chat tokens; both base numbers are reported under their own names.
 The 541 prompts are split once into a development half (270) and a test half (271) by
 [sft/ifeval_split.py](sft/ifeval_split.py); the frozen split, with its dataset revision
 and per-instruction-type counts, is [sft/ifeval_split.json](sft/ifeval_split.json).
 Every decision uses dev (`--split dev`); the test half is scored once, for the final
 report, and `sft.ifeval` refuses to overwrite a test result. All 541 prompts are still
 used for the overlap check in the data.
+
+On CUDA, answers come from the course's cached generator, which now stops once the
+answer has ended (checked every 32 tokens) instead of always producing the task's
+1,280 tokens; the tokens up to the stop are unchanged. `sft.check_generation` compares
+it with full recomputation on the demo prompts and 20 IFEval dev prompts and records,
+for any difference, the reference logit gap at the first differing token (a gap near
+BF16 rounding of the logits points to a near-tie, a large one to a bug).
+
+`sft.compare ifeval A_samples.jsonl B_samples.jsonl` and `sft.compare loss
+A_conversations.jsonl B_conversations.jsonl` refuse files that do not hold the same
+items, resample prompts (with their instructions) or conversations (with their tokens)
+10,000 times with seed 1337, and report B − A with a percentile 95% interval.
 
 ## Setup
 
@@ -137,8 +155,10 @@ SEED=1337 bash experiments/e0_plain_sft.sh                        # full run and
 
 Each run writes to its own directory under `runs/`, which the trainer refuses to
 reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl`,
-`final.pt`, `summary.json`, then `ifeval_dev.json` with its per-prompt answers,
-`benchmarks.json` and `demo_answers.jsonl`. Data and runs stay out of Git.
+`final.pt`, `summary.json`, then `generation_check.json`, `ifeval_dev.json` with its
+per-prompt answers, `heldout_dev.json` with its per-conversation rows, `l2.json`,
+`benchmarks.json` and `demo_answers.jsonl`. `runs/e0_base` also holds the raw-prompt
+IFEval and generation check. Data and runs stay out of Git.
 
 ## Code layout
 
@@ -148,12 +168,15 @@ reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl
 | `sft/prepare.py` | Data recipe: filtering, deduplication, IFEval overlap check, split, tokenization |
 | `sft/data.py` | On-disk format, length-grouped batches, the one-token shift |
 | `sft/train.py` | Fine-tuning loop, dev evaluation, checkpoint |
-| `sft/generation.py` | Greedy chat generation (cached on CUDA, plain on CPU) |
+| `sft/generation.py` | Greedy generation, chat or raw prompt (cached with early stop on CUDA, plain on CPU) |
 | `sft/ifeval.py`, `sft/sample.py` | IFEval adapter and fixed-prompt answers |
+| `sft/heldout_loss.py`, `sft/evaluate_l2.py` | Held-out assistant loss (dev/test); frozen L2 validation CE |
+| `sft/compare.py`, `sft/check_generation.py` | Paired bootstrap; cached vs plain generation check |
+| `inference.py` | Course generator; we added an optional early stop (`stop_ids`), off by default |
 | `sft/ifeval_split.py`, `sft/ifeval_split.json` | The frozen IFEval dev/test split |
 | `experiments/` | One launch script per experiment, and the ledger |
 | `tests/test_sft_*.py` | CPU checks: masks, shift, padding, accumulation, a short full run |
-| everything else | The course starter, unchanged apart from the moved handout |
+| everything else | The course starter, unchanged apart from the moved handout and `inference.py` |
 
 ## Checks
 
@@ -166,4 +189,12 @@ check that:
 - padding a conversation next to a longer one does not change its loss;
 - token-weighted gradient accumulation gives the same gradients as one large batch;
 - a short run on a tiny model lowers dev loss and writes a checkpoint the course
-  evaluation code can load.
+  evaluation code can load;
+- per-conversation held-out losses add up to the trainer's dev loss, and a test result
+  is never overwritten;
+- the L2 script gives the course evaluator's loss on the frozen stream and records the
+  checkpoint's lineage;
+- the raw prompt carries no chat tokens, and answers end at every stop token;
+- the bootstrap gives zero for identical results, weights instructions and tokens
+  correctly, and refuses unpaired files;
+- (CUDA only, skipped on CPU) the early stop keeps every token before the stop.

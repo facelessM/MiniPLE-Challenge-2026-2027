@@ -9,7 +9,9 @@ dataset revision recorded there. Dev is for decisions; test is scored once
 for the final report, and an existing test result is never overwritten. Our only addition is the generation side: the prompt
 is wrapped in the chat format, decoded greedily (as the task asks), and cut at
 <|assistant_end|>. The untuned base model is evaluated the same way, so the
-comparison is like for like.
+comparison is like for like. The base model never saw the chat tokens, so it is
+also scored with --prompt-format raw: <|bos|> and the plain prompt, as in
+pretraining. Both base numbers are reported, each under its own name.
 """
 from __future__ import annotations
 
@@ -28,8 +30,17 @@ from sft.ifeval_split import load_split
 from tokenizer_utils import load_fixed_nanochat_tokenizer
 
 
-def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: int):
+PROMPT_FORMATS = {
+    "chat": "one user turn in the sft.chat format, greedy decoding",
+    "raw": "<|bos|> and the plain prompt text, no chat tokens, greedy decoding",
+}
+
+
+def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: int,
+                        prompt_format: str = "chat"):
     """An lm-eval model object that only supports generation."""
+    if prompt_format not in PROMPT_FORMATS:
+        raise ValueError(f"unknown prompt format {prompt_format!r}")
     from lm_eval.api.model import LM
 
     class MiniPLEChat(LM):
@@ -48,7 +59,10 @@ def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: i
                 if gen_kwargs.get("do_sample"):
                     raise ValueError("This adapter decodes greedily; the task asked for sampling")
                 limit = min(int(gen_kwargs.get("max_gen_toks", max_new_tokens)), max_new_tokens)
-                result = self.generator.answer([{"role": "user", "content": prompt}], limit)
+                if prompt_format == "raw":
+                    result = self.generator.complete(prompt, limit)
+                else:
+                    result = self.generator.answer([{"role": "user", "content": prompt}], limit)
                 text = result["text"]
                 for stop in gen_kwargs.get("until", []):
                     text = text.split(stop)[0]
@@ -94,7 +108,9 @@ def run_ifeval(model, revision: str | None = None, limit: int | None = None,
     samples = [
         {"key": s["doc"].get("key"), "prompt": s["doc"]["prompt"], "response": s["resps"][0][0],
          "prompt_level_strict": s["prompt_level_strict_acc"],
-         "inst_level_strict": s["inst_level_strict_acc"]}
+         "inst_level_strict": s["inst_level_strict_acc"],
+         "prompt_level_loose": s["prompt_level_loose_acc"],
+         "inst_level_loose": s["inst_level_loose_acc"]}
         for s in result["samples"]["ifeval"]
     ]
     return result["results"]["ifeval"], samples
@@ -108,6 +124,8 @@ def main():
     parser.add_argument("--split", choices=("dev", "test"), required=True,
                         help="Frozen half of IFEval to score; test is scored once, at the end")
     parser.add_argument("--split-file", type=Path, default=Path("sft/ifeval_split.json"))
+    parser.add_argument("--prompt-format", choices=sorted(PROMPT_FORMATS), default="chat",
+                        help="raw is for the untuned base model, next to its chat-format score")
     parser.add_argument("--max-new-tokens", type=int, default=1280,
                         help="The task's own limit is 1280; prompts are short enough to allow it")
     parser.add_argument("--limit", type=int,
@@ -121,7 +139,8 @@ def main():
     revision, indices, keys = load_split(args.split_file, args.split)
     if args.limit is not None:
         indices, keys = indices[:args.limit], keys[:args.limit]
-    model = build_harness_model(args.checkpoint, args.tokenizer_dir, args.max_new_tokens)
+    model = build_harness_model(args.checkpoint, args.tokenizer_dir, args.max_new_tokens,
+                                args.prompt_format)
     results, samples = run_ifeval(model, revision, indices=indices)
     if sorted(s["key"] for s in samples) != sorted(keys):
         raise SystemExit("Scored prompts differ from the frozen split; the dataset revision may not match")
@@ -134,7 +153,8 @@ def main():
         "split_keys_sha256": hashlib.sha256(json.dumps(sorted(keys)).encode()).hexdigest(),
         "prompts": len(samples),
         "limit": args.limit,
-        "prompt_format": "one user turn in the sft.chat format, greedy decoding",
+        "prompt_format": args.prompt_format,
+        "prompt_format_description": PROMPT_FORMATS[args.prompt_format],
         "max_new_tokens": args.max_new_tokens,
         "generation": model.stats,
         "results": results,
