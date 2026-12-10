@@ -151,6 +151,7 @@ python -m sft.prepare --recipe sft/recipes/e0_smoltalk.json     # once; writes d
 bash experiments/e0_base_eval.sh                                  # untuned base model
 RUN=runs/e0_pilot bash experiments/e0_plain_sft.sh --max-steps 20 # memory and speed check
 SEED=1337 bash experiments/e0_plain_sft.sh                        # full run and its evaluation
+SEED=1337 bash experiments/e0_compare.sh                          # base vs SFT, paired, on dev
 ```
 
 Each run writes to its own directory under `runs/`, which the trainer refuses to
@@ -158,7 +159,10 @@ reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl
 `final.pt`, `summary.json`, then `generation_check.json`, `ifeval_dev.json` with its
 per-prompt answers, `heldout_dev.json` with its per-conversation rows, `l2.json`,
 `benchmarks.json` and `demo_answers.jsonl`. `runs/e0_base` also holds the raw-prompt
-IFEval and generation check. Data and runs stay out of Git.
+IFEval and generation check. `e0_compare.sh` writes the paired base-versus-SFT
+differences to `runs/compare/e0_base_vs_sft_s<SEED>/`: IFEval in the chat format, IFEval
+against the base model's raw-prompt score, and held-out assistant loss. Data and runs
+stay out of Git.
 
 ## Code layout
 
