@@ -130,6 +130,15 @@ class TrainingRunTest(unittest.TestCase):
             self.assertEqual(state["step"], 4)
             self.assertTrue((out / "summary.json").exists())
 
+            # PROTOCOL.md, Timing and hardware: what every run must record
+            env = json.loads((out / "run.json").read_text())["environment"]
+            for key in ("torch", "cuda", "flash_attn", "liger_kernel", "dtype", "compile",
+                        "torch_threads", "omp_num_threads"):
+                self.assertIn(key, env)
+            for record in (train[-1], json.loads((out / "summary.json").read_text())):
+                self.assertIn("peak_allocated_gib", record)
+                self.assertIn("peak_reserved_gib", record)
+
             with self.assertRaises(SystemExit):  # a used run directory is never reused
                 train_main(["--data-dir", str(data), "--out-dir", str(out),
                             "--base-checkpoint", str(tmp / "base.pt"), "--base-sha256", "any"])

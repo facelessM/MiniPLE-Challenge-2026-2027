@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 import hashlib
+import importlib.metadata
 import json
 import math
+import os
 from pathlib import Path
 import platform
 import random
@@ -83,6 +85,63 @@ def git_revision() -> dict:
         return {"commit": commit, "dirty": dirty}
     except (OSError, subprocess.CalledProcessError):
         return {"commit": None, "dirty": None}
+
+
+def package_version(*names: str) -> str | None:
+    """Installed version of the first distribution found, without importing it."""
+    for name in names:
+        try:
+            return importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return None
+
+
+def gpu_details(device: torch.device) -> dict:
+    """GPU identity and driver (PROTOCOL.md, Timing and hardware). Empty off CUDA."""
+    if device.type != "cuda":
+        return {}
+    props = torch.cuda.get_device_properties(device)
+    uuid = getattr(props, "uuid", None)
+    uuid = f"GPU-{uuid}" if uuid is not None else None
+    driver = None
+    try:
+        query = ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"]
+        if uuid is not None:
+            query += ["-i", uuid]
+        driver = subprocess.run(query, capture_output=True, text=True,
+                                check=True).stdout.strip().splitlines()[0]
+    except (OSError, subprocess.CalledProcessError, IndexError):
+        pass
+    return {"gpu_name": props.name, "gpu_uuid": uuid, "driver": driver,
+            "gpu_total_gib": props.total_memory / 2**30,
+            "free_gib_at_start": torch.cuda.mem_get_info(device)[0] / 2**30}
+
+
+def environment_info(device: torch.device, dtype) -> dict:
+    return {
+        "python": platform.python_version(),
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "cudnn": torch.backends.cudnn.version() if torch.backends.cudnn.is_available() else None,
+        "flash_attn": package_version("flash-attn", "flash_attn"),
+        "liger_kernel": package_version("liger-kernel", "liger_kernel"),
+        "device": torch.cuda.get_device_name(device) if device.type == "cuda" else str(device),
+        **gpu_details(device),
+        "dtype": str(dtype),
+        "tf32_matmul": torch.backends.cuda.matmul.allow_tf32,
+        "compile": False,  # sft.train never calls torch.compile
+        "torch_threads": torch.get_num_threads(),
+        "omp_num_threads": os.environ.get("OMP_NUM_THREADS"),
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
+    }
+
+
+def peak_memory_gib(device: torch.device) -> dict:
+    if device.type != "cuda":
+        return {"peak_allocated_gib": 0.0, "peak_reserved_gib": 0.0}
+    return {"peak_allocated_gib": torch.cuda.max_memory_allocated(device) / 2**30,
+            "peak_reserved_gib": torch.cuda.max_memory_reserved(device) / 2**30}
 
 
 def load_base_model(path: Path, expected_sha256: str, attn: str, grad_checkpointing: bool):
@@ -173,9 +232,7 @@ def main(argv=None):
         "schedule": {"total_steps": total_steps, "warmup_steps": warmup_steps,
                      "micro_batches": len(micro_batches), "accum": args.accum},
         "source": git_revision(),
-        "environment": {"python": platform.python_version(), "torch": torch.__version__,
-                        "device": torch.cuda.get_device_name(device) if device.type == "cuda" else str(device),
-                        "dtype": str(dtype)},
+        "environment": environment_info(device, dtype),
     }
     (args.out_dir / "run.json").write_text(json.dumps(run, indent=2) + "\n")
     print(f"{run['parameters']['trainable']:,} trainable parameters; {total_steps} steps "
@@ -222,13 +279,14 @@ def main(argv=None):
         done = step + 1
         if done % args.log_every == 0 or done == total_steps:
             elapsed = time.time() - started
-            peak = torch.cuda.max_memory_allocated(device) / 2**30 if device.type == "cuda" else 0.0
+            memory = peak_memory_gib(device)
             log(args.out_dir, "train", step=done, loss=step_loss, lr_factor=factor,
                 grad_norm=float(grad_norm), elapsed_seconds=elapsed,
-                input_tokens_per_second=seen["input_tokens"] / elapsed, peak_gib=peak, **seen)
+                input_tokens_per_second=seen["input_tokens"] / elapsed, **memory, **seen)
             print(f"step {done}/{total_steps} | loss {step_loss:.4f} | lr x{factor:.3f} | "
                   f"grad {float(grad_norm):.2f} | {seen['input_tokens'] / elapsed:,.0f} tok/s | "
-                  f"peak {peak:.2f} GiB")
+                  f"peak {memory['peak_allocated_gib']:.2f} GiB alloc / "
+                  f"{memory['peak_reserved_gib']:.2f} GiB reserved")
         if done % args.eval_every == 0 or done == total_steps:
             dev_loss = evaluate(model, dev_split, dev_batches, device, dtype)
             log(args.out_dir, "dev", step=done, dev_loss=dev_loss)
@@ -245,7 +303,7 @@ def main(argv=None):
     path.with_suffix(".pt.tmp").replace(path)
     summary = {"final_dev_loss": dev_loss, "base_dev_loss": base_dev, "tokens_seen": seen,
                "checkpoint": str(path), "checkpoint_sha256": sha256_file(path),
-               "elapsed_seconds": time.time() - started}
+               "elapsed_seconds": time.time() - started, **peak_memory_gib(device)}
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 
