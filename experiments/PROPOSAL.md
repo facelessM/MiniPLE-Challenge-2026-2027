@@ -67,7 +67,7 @@ probably not be distinguishable from zero.
 | Batch | 4 microbatches of at most 16,384 padded tokens |
 | Dev evaluation | every 100 steps and at the end; the **final** checkpoint is used, with no early stopping |
 | Seed | 1337 |
-| GPU | one Modal A10G or A10 (24 GB), a disclosed departure from the RTX 3090; about 17.6 GiB allocated |
+| GPU | one Modal A10G or A10 (24 GB), a disclosed departure from the RTX 3090; about 17.6 GiB allocated. Modal picks the card: `run.json` records it and the report states it for every training run. Speeds are compared only between equal cards |
 
 Command: `SEED=1337 bash experiments/e0_plain_sft.sh --resume`
 
@@ -80,7 +80,7 @@ recomputation. It is not: 13 of 32 chat answers match. The first difference is a
 between two tokens (within 5 BF16 steps), and the same checkpoint can also answer differently in two runs. We therefore
 replace the identity requirement with a measurement: scoring the base twice gave
 21.9% and 21.1% (59 and 57 of 270 prompts). 195 answers were identical and 4 prompts changed outcome. This
-run-to-run noise (0.7 points, one repetition) is small next to the 3-point standard error above. It does
+run-to-run noise (0.7 points, one repetition; the card of the second run was not recorded, so it may include a change of GPU) is small next to the 3-point standard error above. It does
 not rule out a small systematic difference between cached and full generation.
 
 **If the control exceeds the 2-point limit.** It stays the Track E result and the control of Part B. As a
@@ -105,7 +105,7 @@ knowing which model wrote them and in random order. Proposed rubric, 0 to 2 for 
 | Readable and finished | repetitive or cut off | some problems | clear, ends by itself |
 
 We report means, exact agreement and Cohen's kappa. The prompt set is **not written yet**: it must be
-committed before anyone reads an answer of the control. The 12 demo prompts (`sft/prompts/demo.jsonl`) do
+committed before the control is launched, so that nobody has seen its answers. The 12 demo prompts (`sft/prompts/demo.jsonl`) do
 not count, because the base answers to them have already been seen.
 
 # Part B: looped SFT against plain SFT
@@ -120,7 +120,7 @@ loop, with a zero-initialised gate of 640 parameters (146,496,656 in total). The
 tokens, not in computation; FLOPs are reported next to every result.
 
 **Pilot.** Control and looped model, seeds 1337 and 1338, at the full budget of one epoch. The Part A run
-is the control for seed 1337 if the GPU type is the same.
+is the control for seed 1337. If Modal assigns different cards to the runs, we report it.
 
 | Outcome | Rule, on dev assistant loss |
 |---|---|
