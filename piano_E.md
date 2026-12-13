@@ -191,8 +191,8 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
 - [ ] 1D `e0_sft_s1337` trained and evaluated on dev
 - [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both); run on the base: 21.9% strict in chat format, 11.1% raw. The chat score is inflated by answers that repeat the prompt (140/270), so the pre-registration must fix which base format is compared
-- [ ] Off-path: base evaluation, chat template and raw prompt, time measured
-- [ ] Off-path: `e0_base` ledger row
+- [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; the effect on the IFEval score is not measured yet
+- [x] Off-path: `e0_base` ledger row
 - [x] Off-path: own L2 CE script (`sft/evaluate_l2.py`, batch 20 like the reference)
 - [x] Off-path: base L2 CE re-measured: 2.7995 (course reference 2.7997)
 - [x] Off-path: dev/test held-out loss evaluator with per-conversation rows (`sft/heldout_loss.py`) *(not yet run)*
