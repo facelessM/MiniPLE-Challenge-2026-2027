@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model import MiniPLE, MiniPLEConfig
 from muon import MuonAdamW
 from sft.data import ConversationSplit, collate, make_batches
+from sft.loop_model import LoopConfig, RecurrenceSchedule, loop_from_plain, loop_metadata
 from train import autocast_context, choose_device, choose_dtype, wsd_lr
 
 BASE_50B_SHA256 = "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898"
@@ -69,11 +70,27 @@ def parse_args(argv=None):
     p.add_argument("--dtype", choices=["auto", "bf16", "fp32"], default="auto")
     p.add_argument("--attn", choices=["auto", "flash", "sdpa"], default="auto")
     p.add_argument("--grad-checkpointing", action="store_true")
+    loop = p.add_argument_group("looped SFT (sft/loop_model.py); off unless --loop-r is given")
+    loop.add_argument("--loop-r", type=int, default=0,
+                      help="Most passes through layers 5-12 during training; 0 trains the plain model")
+    loop.add_argument("--loop-sampling", choices=["uniform", "fixed"], default="uniform",
+                      help="uniform: r drawn from 1..cap each step; fixed: always --loop-r")
+    loop.add_argument("--loop-ramp-frac", type=float, default=0.25,
+                      help="Fraction of steps over which the uniform cap grows from 1 to --loop-r")
+    loop.add_argument("--loop-layers", default="5-12",
+                      help="First and last layer of the recurrent block, inclusive")
+    loop.add_argument("--loop-gain", type=float, default=10.0,
+                      help="Gate multiplier; scales how fast the closed gate can open")
+    loop.add_argument("--loop-eval-r", default="1,2,4",
+                      help="Passes at which dev loss is measured, comma separated")
     args = p.parse_args(argv)
     if args.micro_tokens < 2 or args.accum < 1 or args.epochs < 1:
         p.error("--micro-tokens, --accum and --epochs must be positive")
     if args.save_every < 0:
         p.error("--save-every must be zero or positive")
+    args.loop_eval_r = sorted({int(r) for r in args.loop_eval_r.split(",")}) if args.loop_r else [1]
+    if args.loop_r < 0 or min(args.loop_eval_r) < 1 or not 0 <= args.loop_ramp_frac <= 1:
+        p.error("--loop-r must be >= 0, --loop-eval-r values >= 1 and --loop-ramp-frac in [0, 1]")
     return args
 
 
@@ -177,9 +194,15 @@ def assistant_loss(model: MiniPLE, inputs, targets, loss_mask) -> torch.Tensor:
 
 
 @torch.no_grad()
-def evaluate(model, split, batches, device, dtype) -> float:
-    """Token-weighted mean assistant loss over the whole split."""
+def evaluate(model, split, batches, device, dtype, recurrence: int | None = None) -> float:
+    """Token-weighted mean assistant loss over the whole split.
+
+    recurrence sets the passes of a looped model for this evaluation only.
+    """
     was_training = model.training
+    previous = getattr(model, "recurrence", None)
+    if recurrence is not None:
+        model.recurrence = recurrence
     model.eval()
     total, count = 0.0, 0
     for indices in batches:
@@ -191,7 +214,25 @@ def evaluate(model, split, batches, device, dtype) -> float:
             total += float(assistant_loss(model, inputs, targets, loss_mask)) * n
         count += n
     model.train(was_training)
+    if previous is not None:
+        model.recurrence = previous
     return total / count
+
+
+def evaluate_dev(model, split, batches, device, dtype, eval_r: list[int]) -> dict:
+    """Dev loss of a plain model, or of a looped one at every requested r."""
+    if loop_metadata(model) is None:
+        return {"dev_loss": evaluate(model, split, batches, device, dtype)}
+    by_r = {str(r): evaluate(model, split, batches, device, dtype, r) for r in eval_r}
+    return {"dev_loss": by_r.get("1", next(iter(by_r.values()))), "dev_loss_by_r": by_r}
+
+
+def gate_stats(model) -> dict:
+    """Size of the effective gate g = gain * gate; zero means the loop is still closed."""
+    if loop_metadata(model) is None:
+        return {}
+    g = (model.loop.gain * model.loop_gate.detach()).abs()
+    return {"gate_mean_abs": float(g.mean()), "gate_max_abs": float(g.max())}
 
 
 def log(out_dir: Path, event: str, **values) -> None:
@@ -256,6 +297,12 @@ def main(argv=None):
     dev_split = ConversationSplit(args.data_dir, "dev")
 
     model = load_base_model(args.base_checkpoint, args.base_sha256, args.attn, args.grad_checkpointing)
+    if args.loop_r:
+        # The gate starts closed: at step 0 the looped model equals the base model.
+        first, last = (int(i) for i in args.loop_layers.split("-"))
+        loop = LoopConfig(first=first, last=last, gain=args.loop_gain,
+                          max_recurrence=max(args.loop_r, *args.loop_eval_r))
+        model = loop_from_plain(model, loop)
     model.to(device).train()
     optimizer = MuonAdamW(model, lr=args.lr, muon_lr=args.muon_lr, weight_decay=args.weight_decay,
                           betas=(0.9, 0.95))
@@ -268,6 +315,8 @@ def main(argv=None):
         total_steps = min(total_steps, args.max_steps)
     warmup_steps = max(1, round(args.warmup_frac * total_steps))
     dev_batches = make_batches(dev_split.lengths, args.micro_tokens, seed=0)
+    recurrence = (RecurrenceSchedule(args.loop_r, total_steps, args.loop_ramp_frac, args.loop_sampling,
+                                     args.seed) if args.loop_r else None)
 
     run = {
         "args": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
@@ -276,6 +325,7 @@ def main(argv=None):
         "data": {k: manifest.get(k) for k in ("train", "dev", "test", "dataset_revision",
                                               "leak_check_revision")},
         "model_config": asdict(model.cfg),
+        "loop": loop_metadata(model),
         "parameters": {"total": sum(p.numel() for p in model.parameters()),
                        "trainable": sum(p.numel() for p in model.parameters() if p.requires_grad)},
         "schedule": {"total_steps": total_steps, "warmup_steps": warmup_steps,
@@ -307,7 +357,8 @@ def main(argv=None):
         del state
     else:
         (args.out_dir / "run.json").write_text(json.dumps(run, indent=2) + "\n")
-        base_dev = evaluate(model, dev_split, dev_batches, device, dtype)
+        # The gate is closed, so every r gives this same base-model loss.
+        base_dev = evaluate(model, dev_split, dev_batches, device, dtype, 1 if args.loop_r else None)
         log(args.out_dir, "dev", step=0, dev_loss=base_dev)
         print(f"step 0 | dev loss {base_dev:.4f} (base model)")
         seen = {"input_tokens": 0, "assistant_tokens": 0, "padded_tokens": 0, "conversations": 0}
@@ -321,6 +372,9 @@ def main(argv=None):
         for group in optimizer.param_groups:
             group["lr"] = group["initial_lr"] * factor
 
+        step_r = recurrence(step) if recurrence else None
+        if step_r is not None:
+            model.recurrence = step_r
         step_indices = micro_batches[step * args.accum:(step + 1) * args.accum]
         step_batches = [collate(train_split, indices) for indices in step_indices]
         step_targets = sum(int(mask.sum()) for _, _, mask in step_batches)
@@ -349,17 +403,20 @@ def main(argv=None):
         if done % args.log_every == 0 or done == total_steps:
             elapsed = time.time() - started
             memory = peak_memory_gib(device)
+            loop_values = {"recurrence": step_r, **gate_stats(model)} if step_r is not None else {}
             log(args.out_dir, "train", step=done, loss=step_loss, lr_factor=factor,
                 grad_norm=float(grad_norm), elapsed_seconds=elapsed,
-                input_tokens_per_second=seen["input_tokens"] / elapsed, **memory, **seen)
+                input_tokens_per_second=seen["input_tokens"] / elapsed, **memory, **seen, **loop_values)
             print(f"step {done}/{total_steps} | loss {step_loss:.4f} | lr x{factor:.3f} | "
                   f"grad {float(grad_norm):.2f} | {seen['input_tokens'] / elapsed:,.0f} tok/s | "
                   f"peak {memory['peak_allocated_gib']:.2f} GiB alloc / "
                   f"{memory['peak_reserved_gib']:.2f} GiB reserved")
         if done % args.eval_every == 0 or done == total_steps:
-            dev_loss = evaluate(model, dev_split, dev_batches, device, dtype)
-            log(args.out_dir, "dev", step=done, dev_loss=dev_loss)
-            print(f"step {done} | dev loss {dev_loss:.4f}")
+            dev = evaluate_dev(model, dev_split, dev_batches, device, dtype, args.loop_eval_r)
+            dev_loss = dev["dev_loss"]
+            log(args.out_dir, "dev", step=done, **dev, **gate_stats(model))
+            by_r = "".join(f" | r={r}: {v:.4f}" for r, v in dev.get("dev_loss_by_r", {}).items())
+            print(f"step {done} | dev loss {dev_loss:.4f}{by_r}")
         if args.save_every and done % args.save_every == 0 and done < total_steps:
             # No RNG state: batches are fixed by the seed above and the model has no dropout.
             save_atomically({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
@@ -374,9 +431,13 @@ def main(argv=None):
         "step": total_steps,
         "sft": {**run, "tokens_seen": seen, "final_dev_loss": dev_loss, "base_dev_loss": base_dev},
     }
+    if loop_metadata(model) is not None:
+        checkpoint["loop"] = loop_metadata(model)
     path = args.out_dir / "final.pt"
     save_atomically(checkpoint, path)
     summary = {"final_dev_loss": dev_loss, "base_dev_loss": base_dev, "tokens_seen": seen,
+               **({"final_dev_loss_by_r": dev["dev_loss_by_r"], **gate_stats(model)}
+                  if "dev_loss_by_r" in dev else {}),
                "checkpoint": str(path), "checkpoint_sha256": sha256_file(path),
                "elapsed_seconds": time.time() - started, "resumes": resumes, **peak_memory_gib(device)}
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

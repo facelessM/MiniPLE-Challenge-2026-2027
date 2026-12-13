@@ -15,18 +15,17 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attention_sinks import FLASH_ATTN_AVAILABLE
-from model import MiniPLE, MiniPLEConfig
+from model import MiniPLE
+from sft.loop_model import build_model
 from sft.chat import ChatTokens, cut_at_stop, render_prompt
 
 
-def load_for_generation(checkpoint: Path, device: torch.device) -> MiniPLE:
+def load_for_generation(checkpoint: Path, device: torch.device,
+                        recurrence: int | None = None) -> MiniPLE:
+    """Plain or looped model; recurrence sets the passes of a looped one."""
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
     use_flash = device.type == "cuda" and FLASH_ATTN_AVAILABLE
-    cfg.attn_backend = "flash" if use_flash else "sdpa"
-    cfg.gradient_checkpointing = False
-    model = MiniPLE(cfg)
-    model.load_state_dict(state["model"], strict=True)
+    model = build_model(state, attn="flash" if use_flash else "sdpa", recurrence=recurrence)
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
     return model.to(device=device, dtype=dtype).eval()
 

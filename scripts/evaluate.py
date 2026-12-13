@@ -15,7 +15,7 @@ from lm_eval.tasks._yaml_loader import load_yaml
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from model import MiniPLE, MiniPLEConfig
+from sft.loop_model import build_model
 from tokenizer_utils import load_fixed_nanochat_tokenizer
 
 
@@ -29,18 +29,17 @@ DATASETS = {
 
 
 class MiniPLEHarness(TemplateLM):
-    def __init__(self, checkpoint: Path, data_dir: Path, batch_size: int):
+    def __init__(self, checkpoint: Path, data_dir: Path, batch_size: int, recurrence: int | None = None):
         super().__init__()
         self._device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
         self.batch_size = batch_size
         self.tokenizer, _ = load_fixed_nanochat_tokenizer(data_dir)
         self.bos = self.tokenizer.token_to_id("<|bos|>")
         state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-        cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
-        cfg.attn_backend = "flash" if self.device.type == "cuda" else "sdpa"
-        cfg.gradient_checkpointing = False
-        self.model = MiniPLE(cfg)
-        self.model.load_state_dict(state["model"], strict=True)
+        # Plain checkpoints load exactly as before; looped ones need their loop config.
+        self.model = build_model(state, attn="flash" if self.device.type == "cuda" else "sdpa",
+                                 recurrence=recurrence)
+        cfg = self.model.cfg
         self.step = int(state["step"]) + 1
         self.max_length = cfg.max_seq_len
         del state
@@ -119,11 +118,12 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--limit", type=int, help="Quick check only; omit for reported scores")
     parser.add_argument("--tasks", nargs="+", choices=DATASETS, default=list(DATASETS))
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     args = parser.parse_args()
     if args.batch_size < 1 or (args.limit is not None and args.limit < 1):
         parser.error("--batch-size and --limit must be positive")
     torch.set_float32_matmul_precision("high")
-    model = MiniPLEHarness(args.checkpoint, args.data_dir, args.batch_size)
+    model = MiniPLEHarness(args.checkpoint, args.data_dir, args.batch_size, args.recurrence)
     manager = TaskManager()
     configs = []
     for task in args.tasks:
