@@ -177,12 +177,13 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1A Test split added to `prepare` (before `prepare` runs): dev 2% / test 2%
 - [x] 1A IFEval dev/test subset option; launchers score dev only (`sft/ifeval_split.json`: 270 dev / 271 test, seed 1337)
 - [ ] 1A (optional) MinHash near-duplicate removal, or limit declared
-- [ ] 1A Overfit test
+- [x] 1A Overfit test (`e0_overfit`)
 - [x] 1A `run.json` extended with hardware/software details
 - [x] 1B `sft.prepare` run, `manifest.json` read: 48,022 / 986 / 992 train / dev / test conversations, 61.6M train tokens (54.3M assistant)
 - [ ] 1B Provenance recorded (including license and generator of `everyday-conversations`)
 - [ ] 1B Token budget decided from real counts
-- [ ] 1B Chat-token embedding norms measured; embedding-init decision frozen
+- [x] 1B Chat-token embeddings measured (`experiments/chat_token_norms.py`, `experiments/end_token_check.py`). In the 50B the eight unused special tokens have nearly the same output row (pairwise cosine 0.999) and untrained PLE rows (norm about 0.68, median of ordinary tokens 14.2). `<|assistant_end|>` is the top prediction at 0% of the 2,999 dev answer ends for the 50B and at 26% after the 20 steps of `e0_pilot`, where no other special token is ever on top
+- [ ] 1B Embedding-init decision frozen
 - [x] 1C `e0_pilot` (20 steps) done: about 21k input tok/s on an A10G, 17.6 GiB allocated
 - [x] 1C Periodic `latest.pt` and `--resume` in `sft/train.py`, checked on CPU and on the GPU
 - [ ] 1C LR mini-sweep done (dev loss only)
