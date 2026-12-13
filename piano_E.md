@@ -183,10 +183,10 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 1B Provenance recorded (including license and generator of `everyday-conversations`)
 - [ ] 1B Token budget decided from real counts
 - [x] 1B Chat-token embeddings measured (`experiments/chat_token_norms.py`, `experiments/end_token_check.py`). In the 50B the eight unused special tokens have nearly the same output row (pairwise cosine 0.999) and untrained PLE rows (norm about 0.68, median of ordinary tokens 14.2). `<|assistant_end|>` is the top prediction at 0% of the 2,999 dev answer ends for the 50B and at 26% after the 20 steps of `e0_pilot`, where no other special token is ever on top
-- [x] 1B Embedding-init decision (13 Dec 2026): **keep the original 50B rows**, no re-initialisation. The LR sweep repeats the end-of-answer check; the decision is reopened before the control only if 150 steps do not clearly raise the 26%
+- [x] 1B Embedding-init decision (13 Dec 2026): **keep the original 50B rows**, no re-initialisation. Confirmed by the LR sweep: after 150 steps the end-of-answer token is on top at 82-91% of dev answer ends, up from 26% in the pilot
 - [x] 1C `e0_pilot` (20 steps) done: about 21k input tok/s on an A10G, 17.6 GiB allocated
 - [x] 1C Periodic `latest.pt` and `--resume` in `sft/train.py`, checked on CPU and on the GPU
-- [ ] 1C LR mini-sweep done (dev loss only)
+- [ ] 1C LR mini-sweep done (dev loss only). Three values run: 1.6218, 1.5440, 1.4840 from the lowest to the highest rate; the best is at the edge, so a higher rate is needed before choosing
 - [ ] 1C Team GPU-hour cap written down
 - [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
 - [ ] 1D `e0_sft_s1337` trained and evaluated on dev
