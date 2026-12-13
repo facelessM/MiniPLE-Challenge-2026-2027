@@ -102,8 +102,15 @@ class KVGenerator:
         self.prepared = True
 
     @torch.inference_mode()
-    def generate(self, input_ids: torch.Tensor, max_new_tokens: int) -> torch.Tensor:
-        """Return [batch, max_new_tokens] continuation IDs; stop/trim EOS in the caller.
+    def generate(self, input_ids: torch.Tensor, max_new_tokens: int,
+                 stop_ids: tuple[int, ...] | None = None, check_every: int = 32) -> torch.Tensor:
+        """Return [batch, n] continuation IDs; stop/trim EOS in the caller.
+
+        Without stop_ids, n == max_new_tokens. With stop_ids, decoding ends
+        once every row contains one of them. The check runs every check_every
+        tokens (one host sync each), so n is a multiple of check_every or
+        max_new_tokens, and the tokens up to each row's first stop are the
+        same as without stop_ids.
 
         Prefill accepts one equally sized prompt per batch row. Padding and
         different prompt lengths are not supported by this minimal generator.
@@ -114,6 +121,10 @@ class KVGenerator:
             raise ValueError("input_ids must be torch.long on the model's CUDA device")
         if max_new_tokens < 1 or input_ids.shape[1] + max_new_tokens > self.model.cfg.max_seq_len:
             raise ValueError("Prompt plus generated tokens must fit max_seq_len")
+        if check_every < 1:
+            raise ValueError("check_every must be positive")
+        stop = (torch.tensor(sorted(set(stop_ids)), device=self.token.device)
+                if stop_ids else None)
         self.prepare()
         self.lengths.zero_()
         # Bound temporary activations separately from the persistent KV cache.
@@ -129,6 +140,9 @@ class KVGenerator:
                              device=self.token.device, dtype=torch.long)
         output[:, :1].copy_(self.token)
         for index in range(1, max_new_tokens):
+            if (stop is not None and index % check_every == 0
+                    and bool(torch.isin(output[:, :index], stop).any(dim=1).all())):
+                return output[:, :index]
             if self.graph is None:
                 self._decode_step()
             else:

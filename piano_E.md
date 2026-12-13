@@ -186,11 +186,14 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 1C Team GPU-hour cap written down
 - [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
 - [ ] 1D `e0_sft_s1337` trained and evaluated on dev
-- [ ] Off-path: base evaluation, chat template and raw prompt (raw-prompt code option written), time measured
+- [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both) *(not yet run)*
+- [ ] Off-path: base evaluation, chat template and raw prompt, time measured
 - [ ] Off-path: `e0_base` ledger row
-- [ ] Off-path: own L2 CE script; base L2 CE re-measured
-- [ ] Off-path: test-split held-out loss evaluator
-- [ ] Off-path: cached == uncached generation test (before trusting any IFEval number)
+- [x] Off-path: own L2 CE script (`sft/evaluate_l2.py`, batch 20 like the reference) *(not yet run)*
+- [ ] Off-path: base L2 CE re-measured
+- [x] Off-path: dev/test held-out loss evaluator with per-conversation rows (`sft/heldout_loss.py`) *(not yet run)*
+- [x] Off-path: early stop in the cached generator; cached vs uncached check written (`sft/check_generation.py`, in both E0 scripts)
+- [ ] Off-path: cached == uncached check run on the GPU for the base model (before trusting any IFEval number)
 
 **Phase 2: Looped model (code)**
 - [ ] 2.1 `loop_model.py` written (gate gain decided)
@@ -219,7 +222,8 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] Four benchmarks and L2 CE
 - [ ] Test-split held-out loss
 - [ ] Prompt set scored blind by two people
-- [ ] Paired bootstrap, FLOPs, failure cases
+- [x] Paired bootstrap script (`sft/compare.py`: IFEval prompt/instruction level, per-conversation loss) *(not yet run)*
+- [ ] Paired bootstrap results, FLOPs, failure cases
 - [ ] Test-time depth curve (if GO)
 
 **Phase 6: Report and artifacts**

@@ -17,7 +17,10 @@ python -m sft.train --data-dir "$DATA" --out-dir "$RUN" --seed "$SEED" "$@"
 if [[ " $* " == *" --max-steps "* ]]; then
   exit 0
 fi
+python -m sft.check_generation --checkpoint "$RUN/final.pt" --ifeval-dev 20 --out "$RUN/generation_check.json"
 # Dev split only: the test split is scored once, in Phase 5.
 python -m sft.ifeval --checkpoint "$RUN/final.pt" --split dev --out "$RUN/ifeval_dev.json"
+python -m sft.heldout_loss --checkpoint "$RUN/final.pt" --data-dir "$DATA" --split dev --out "$RUN/heldout_dev.json"
+python -m sft.evaluate_l2 --checkpoint "$RUN/final.pt" --out "$RUN/l2.json"
 python scripts/evaluate.py --checkpoint "$RUN/final.pt" --data-dir baselines/validation --out "$RUN/benchmarks.json"
 python -m sft.sample --checkpoint "$RUN/final.pt" --out "$RUN/demo_answers.jsonl"
