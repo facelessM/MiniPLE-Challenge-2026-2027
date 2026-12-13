@@ -207,3 +207,8 @@ The change does not target knowledge, so we have no reason to expect a better AR
 of Part A may fail again. The IFEval test split stays unscored until Phase 5, where the base, the control
 and this model are each scored once and all reported. If this model replaces the control in Part B, the
 looped model is trained on the same data, and that choice is written here before the first looped run.
+
+**Outcome, 14 Dec 2026.** Criteria 1 and 2 fail: IFEval dev 6.7% (base 21.9%, control 5.2%, gain over the control
+not distinguishable from 0), ARC-Easy -4.04 points. Untaught types do not improve. The model did learn the
+constraints in our wording, but mostly does not recognise the same constraint in other words. Numbers in
+`experiments/LEDGER.md`. This run does not replace the control.
