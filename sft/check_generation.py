@@ -98,14 +98,16 @@ def main():
     cached = ChatGenerator(model, tokenizer, args.max_new_tokens, use_cache=True)
     plain = ChatGenerator(model, tokenizer, args.max_new_tokens, use_cache=False)
     prompts = load_prompts(args.prompts, args.ifeval_dev, args.split_file)
+    skipped = []
+    if args.prompt_format == "raw":  # a raw prompt is one plain text: no roles, no turns
+        skipped = [p["id"] for p in prompts if len(p["messages"]) != 1]
+        prompts = [p for p in prompts if len(p["messages"]) == 1]
     if not prompts:
         raise SystemExit("No prompts to check")
 
     rows = []
     for item in prompts:
         if args.prompt_format == "raw":
-            if len(item["messages"]) != 1:
-                raise SystemExit(f"{item['id']}: raw format takes single-turn prompts only")
             prompt = plain.raw_prompt(item["messages"][0]["content"])
         else:
             prompt = plain.chat_prompt(item["messages"])
@@ -118,6 +120,7 @@ def main():
         "prompt_format": args.prompt_format,
         "max_new_tokens": args.max_new_tokens,
         "prompts": len(rows),
+        "skipped_multi_message_prompts": skipped,
         "identical": sum(r["identical"] for r in rows),
         "all_identical": all(r["identical"] for r in rows),
         "environment": {"python": platform.python_version(), "torch": torch.__version__,
