@@ -53,6 +53,8 @@ The recipe [sft/recipes/e0_smoltalk.json](sft/recipes/e0_smoltalk.json) takes ab
 48,000 from `smol-magpie-ultra` and up to 2,000 from `everyday-conversations`. We leave
 out `smol-constraints`, which is written in the style of IFEval, our instruction-following
 evaluation.
+`sft/add_constraints.py` builds a variant of that dataset whose constraints are written by us
+and share no 5 consecutive words with IFEval (experiment 2, `experiments/e2_constraints_sft.sh`).
 
 [sft/prepare.py](sft/prepare.py) applies these rules and counts every drop in
 `manifest.json`:

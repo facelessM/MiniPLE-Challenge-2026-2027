@@ -174,4 +174,36 @@ in the ledger.
 
 # Amendments
 
-None.
+## Amendment 1, 13 Dec 2026: a second plain SFT run with constraint examples
+
+**Decided after seeing the control.** `e0_sft_s1337` fails both conditions of Part A on dev: IFEval strict
+5.2% against 21.9% for the base, ARC-Easy -2.31 points. Its answers are fluent but ignore constraints. Part A
+and that result stay as they are. This is a new experiment, not a repair of the old one.
+
+**Hypothesis.** The control never saw a checkable constraint in training. If that is why it ignores them,
+adding such examples raises IFEval.
+
+**What changes.** Only the training text (`sft/add_constraints.py`, run `e2_constraints_s1337`). The
+conversations and their order in the dataset are those of the control; about half of the user turns get one or two
+constraints, and the answers satisfy them, either as they were or after a mechanical edit. Dev and test
+splits, learning rates, seed, steps per epoch rule and evaluation are the same. The epoch is about 1.6%
+longer in tokens, and batches differ slightly because they depend on conversation length.
+
+**Why not SmolTalk's constraint subset.** It repeats the sentences with which IFEval states its
+constraints, and `docs/TRACKS.md` keeps evaluation templates out of the tuning data. Our constraint sentences
+are written by us and share no 5 consecutive words with any IFEval prompt. The *kinds* of constraint do
+overlap: 11 of the 25 IFEval types have a counterpart in our data. The other 14 are not taught
+(`UNTAUGHT` in the script).
+
+**Criteria, written before the run.**
+
+1. Main: the two conditions of Part A, against the same base in chat format (21.9% on dev).
+2. Effect of the data: IFEval dev strict is higher than the control's, with the lower bound of the paired 95%
+   CI above 0.
+3. Generalisation: instruction-level accuracy on taught and untaught types is reported separately. A gain
+   only on taught types means that the model learned those constraints, not to follow constraints in general.
+
+The change does not target knowledge, so we have no reason to expect a better ARC-Easy score: condition 2
+of Part A may fail again. The IFEval test split stays unscored until Phase 5, where the base, the control
+and this model are each scored once and all reported. If this model replaces the control in Part B, the
+looped model is trained on the same data, and that choice is written here before the first looped run.

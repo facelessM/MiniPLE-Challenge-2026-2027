@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SEED="${SEED:-1337}"
-DATA="data/sft/e0_smoltalk"
+DATA="${DATA:-data/sft/e0_smoltalk}"
 RUN="${RUN:-runs/e0_sft_s${SEED}}"
 
 python -m sft.train --data-dir "$DATA" --out-dir "$RUN" --seed "$SEED" "$@"

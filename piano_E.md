@@ -191,6 +191,7 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 1C Team GPU-hour cap written down
 - [ ] 1C Pre-registration shared with the team for comments (`experiments/PROPOSAL.md`, human-evaluation prompts in `sft/prompts/human_eval.jsonl`); no formal approval needed (decision of 13 Dec 2026), frozen when the control is launched
 - [x] 1D `e0_sft_s1337` trained and evaluated on dev: both Part A conditions fail on dev (IFEval strict 5.2% against 21.9%; ARC-Easy -2.31 points). The team must decide how to continue before any looped run, because a floor score of 5% leaves little room to measure the loop on IFEval
+- [ ] 1D Second plain SFT run with constraint examples in our own words (`e2_constraints_s1337`, Amendment 1 of `experiments/PROPOSAL.md`), before any looped run. SmolTalk's constraint subset is not used: it copies IFEval's wording (TRACKS:63)
 - [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both); run on the base: 21.9% strict in chat format, 11.1% raw. The chat score is inflated by answers that repeat the prompt (140/270), so the pre-registration must fix which base format is compared
 - [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; repeating the IFEval run moves the score by 0.7 points
 - [x] Off-path: `e0_base` ledger row
