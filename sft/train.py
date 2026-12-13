@@ -8,6 +8,10 @@ learning-rate schedule start fresh, as the Track E brief requires.
 The loss of an optimizer step is the mean over every assistant token in that
 step, however the tokens are spread over microbatches. A long answer counts
 as many tokens, not as one example.
+
+Every --save-every steps the full training state goes to <out-dir>/latest.pt.
+With --resume the same command continues from it after an interruption, starts
+normally in an empty directory, and does nothing if the run is already complete.
 """
 from __future__ import annotations
 
@@ -56,6 +60,10 @@ def parse_args(argv=None):
     p.add_argument("--grad-clip", type=float, default=1.0)
     p.add_argument("--eval-every", type=int, default=100, help="Optimizer steps between dev evaluations")
     p.add_argument("--log-every", type=int, default=10)
+    p.add_argument("--save-every", type=int, default=100,
+                   help="Optimizer steps between saves of latest.pt; 0 disables them")
+    p.add_argument("--resume", action="store_true",
+                   help="Continue from <out-dir>/latest.pt if the run was interrupted")
     p.add_argument("--seed", type=int, default=1337)
     p.add_argument("--device", default="auto")
     p.add_argument("--dtype", choices=["auto", "bf16", "fp32"], default="auto")
@@ -64,6 +72,8 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     if args.micro_tokens < 2 or args.accum < 1 or args.epochs < 1:
         p.error("--micro-tokens, --accum and --epochs must be positive")
+    if args.save_every < 0:
+        p.error("--save-every must be zero or positive")
     return args
 
 
@@ -189,10 +199,49 @@ def log(out_dir: Path, event: str, **values) -> None:
         handle.write(json.dumps({"event": event, "time": time.time(), **values}) + "\n")
 
 
+def save_atomically(payload: dict, path: Path) -> None:
+    """An interruption while writing leaves the previous file intact."""
+    temporary = path.with_suffix(".pt.tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
+
+
+def check_same_run(saved: dict, current: dict) -> None:
+    """Refuse to continue a run whose settings, data or batch schedule changed."""
+    # These two do not affect the weights.
+    ignored = {"resume", "save_every"}
+    old = {k: v for k, v in saved["args"].items() if k not in ignored}
+    new = {k: v for k, v in current["args"].items() if k not in ignored}
+    changed = sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
+    changed += [k for k in ("data_manifest_sha256", "model_config", "schedule") if saved[k] != current[k]]
+    if changed:
+        raise SystemExit(f"Cannot resume, these differ from the interrupted run: {', '.join(changed)}")
+
+
+def last_logged_step(out_dir: Path) -> dict:
+    """Last training record before the interruption; a half-written line is skipped."""
+    last = {"step": 0, "elapsed_seconds": 0.0}
+    for line in (out_dir / "metrics.jsonl").read_text().splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record["event"] == "train":
+            last = record
+    return last
+
+
 def main(argv=None):
     args = parse_args(argv)
-    if args.out_dir.exists() and any(args.out_dir.iterdir()):
-        raise SystemExit(f"{args.out_dir} is not empty; every run needs a fresh directory")
+    latest = args.out_dir / "latest.pt"
+    resuming = args.resume and latest.exists()
+    if args.resume and (args.out_dir / "summary.json").exists():
+        print(f"{args.out_dir} is already complete; nothing to resume")
+        return
+    if not resuming and args.out_dir.exists() and any(args.out_dir.iterdir()):
+        raise SystemExit(f"{args.out_dir} is not empty and has no latest.pt to resume; "
+                         "every run needs a fresh directory" if args.resume else
+                         f"{args.out_dir} is not empty; every run needs a fresh directory")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     random.seed(args.seed)
@@ -234,20 +283,40 @@ def main(argv=None):
         "source": git_revision(),
         "environment": environment_info(device, dtype),
     }
-    (args.out_dir / "run.json").write_text(json.dumps(run, indent=2) + "\n")
     print(f"{run['parameters']['trainable']:,} trainable parameters; {total_steps} steps "
           f"({len(micro_batches)} microbatches, warmup {warmup_steps})")
 
-    base_dev = evaluate(model, dev_split, dev_batches, device, dtype)
-    log(args.out_dir, "dev", step=0, dev_loss=base_dev)
-    print(f"step 0 | dev loss {base_dev:.4f} (base model)")
-
-    seen = {"input_tokens": 0, "assistant_tokens": 0, "padded_tokens": 0, "conversations": 0}
-    started = time.time()
+    if resuming:
+        state = torch.load(latest, map_location="cpu", weights_only=False)
+        check_same_run(state["run"], run)
+        model.load_state_dict(state["model"], strict=True)
+        optimizer.load_state_dict(state["optimizer"])
+        first_step, seen, base_dev = state["step"], state["seen"], state["base_dev_loss"]
+        # Steps after the save ran twice: their compute is part of the run's cost
+        # (PROTOCOL.md). The log is periodic, so both lost amounts are lower bounds.
+        last = last_logged_step(args.out_dir)
+        resumes = state["resumes"] + [{
+            "from_step": first_step,
+            "replayed_steps": max(0, last["step"] - first_step),
+            "lost_seconds": max(0.0, last["elapsed_seconds"] - state["elapsed_seconds"]),
+            "source": run["source"], "environment": run["environment"]}]
+        log(args.out_dir, "resume", **resumes[-1])
+        print(f"resumed at step {first_step}/{total_steps}")
+        run = state["run"]
+        started = time.time() - state["elapsed_seconds"]
+        del state
+    else:
+        (args.out_dir / "run.json").write_text(json.dumps(run, indent=2) + "\n")
+        base_dev = evaluate(model, dev_split, dev_batches, device, dtype)
+        log(args.out_dir, "dev", step=0, dev_loss=base_dev)
+        print(f"step 0 | dev loss {base_dev:.4f} (base model)")
+        seen = {"input_tokens": 0, "assistant_tokens": 0, "padded_tokens": 0, "conversations": 0}
+        first_step, resumes = 0, []
+        started = time.time()
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
 
-    for step in range(total_steps):
+    for step in range(first_step, total_steps):
         factor = wsd_lr(step, total_steps, warmup_steps, 1.0, warmup_steps)
         for group in optimizer.param_groups:
             group["lr"] = group["initial_lr"] * factor
@@ -291,6 +360,13 @@ def main(argv=None):
             dev_loss = evaluate(model, dev_split, dev_batches, device, dtype)
             log(args.out_dir, "dev", step=done, dev_loss=dev_loss)
             print(f"step {done} | dev loss {dev_loss:.4f}")
+        if args.save_every and done % args.save_every == 0 and done < total_steps:
+            # No RNG state: batches are fixed by the seed above and the model has no dropout.
+            save_atomically({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                             "step": done, "seen": seen, "base_dev_loss": base_dev,
+                             "elapsed_seconds": time.time() - started, "resumes": resumes,
+                             "run": run}, latest)
+            print(f"step {done} | saved {latest}")
 
     checkpoint = {
         "model": model.state_dict(),
@@ -299,12 +375,12 @@ def main(argv=None):
         "sft": {**run, "tokens_seen": seen, "final_dev_loss": dev_loss, "base_dev_loss": base_dev},
     }
     path = args.out_dir / "final.pt"
-    torch.save(checkpoint, path.with_suffix(".pt.tmp"))
-    path.with_suffix(".pt.tmp").replace(path)
+    save_atomically(checkpoint, path)
     summary = {"final_dev_loss": dev_loss, "base_dev_loss": base_dev, "tokens_seen": seen,
                "checkpoint": str(path), "checkpoint_sha256": sha256_file(path),
-               "elapsed_seconds": time.time() - started, **peak_memory_gib(device)}
+               "elapsed_seconds": time.time() - started, "resumes": resumes, **peak_memory_gib(device)}
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    latest.unlink(missing_ok=True)  # only needed to resume
     print(json.dumps(summary, indent=2))
 
 

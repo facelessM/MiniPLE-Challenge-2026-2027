@@ -135,6 +135,12 @@ RUN=runs/e0_pilot bash experiments/e0_plain_sft.sh --max-steps 20 # memory and s
 SEED=1337 bash experiments/e0_plain_sft.sh                        # full run and its evaluation
 ```
 
+The trainer saves its full state to `latest.pt` every 100 steps (`--save-every N`). Add
+`--resume` to any of the training commands above and, after an interruption, run the same
+command again: it continues from `latest.pt`, refuses changed settings or data, and
+records the repeated steps in `metrics.jsonl` and `summary.json`. At most the steps since
+the last save are lost. `latest.pt` is deleted once the run is complete.
+
 Each run writes to its own directory under `runs/`, which the trainer refuses to
 reuse: `run.json` (settings, code revision, hashes, environment), `metrics.jsonl`,
 `final.pt`, `summary.json`, then `ifeval_dev.json` with its per-prompt answers,
@@ -165,5 +171,6 @@ check that:
 - the reported loss equals cross-entropy computed from full logits;
 - padding a conversation next to a longer one does not change its loss;
 - token-weighted gradient accumulation gives the same gradients as one large batch;
+- an interrupted and resumed run ends with exactly the same weights as an unbroken one;
 - a short run on a tiny model lowers dev loss and writes a checkpoint the course
   evaluation code can load.

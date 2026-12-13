@@ -4,8 +4,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
-/data/
-/runs/
+# No trailing slash: on cloud machines these can be links to a persistent volume.
+/data
+/runs
 /checkpoints/
 *.pt
 *.bin
