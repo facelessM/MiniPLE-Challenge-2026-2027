@@ -6,5 +6,6 @@ not estimated. Settings, code revision and hashes of each run are in its `run.js
 | Run | Change / question | Seed | SFT tokens (input / assistant) | GPU-hours | Result | Status / next decision |
 |---|---|---:|---:|---:|---|---|
 | e0_base | Untuned 50B model, evaluation only | none | 0 | | | planned |
-| e0_pilot | 20 steps: memory and speed on the RTX 4070 Ti Super | 1337 | | | | planned |
+| e0_pilot | 20 steps: memory and speed, run on Modal (A10G) instead of the RTX 4070 Ti Super | 1337 | 1,221,485 / 1,072,711 | 0.03 | 20,881 input tok/s; peak 17.62 GiB allocated, 20.94 GiB reserved; dev loss 1.8790 to 1.7083 | done; allocated memory alone exceeds a 16 GB card, so the 4070 Ti Super needs other settings (e.g. `--grad-checkpointing`) |
+| e0_resume_check | e0_pilot killed at step 13 and resumed from step 10 (Modal A10) | 1337 | 1,221,485 / 1,072,711, plus 3 repeated steps | 0.03 | dev loss 1.7083, as in e0_pilot; 23,335 input tok/s after resuming | done; resuming works on CUDA |
 | e0_sft_s1337 | Plain full SFT, the Track E control | 1337 | | | | planned |
