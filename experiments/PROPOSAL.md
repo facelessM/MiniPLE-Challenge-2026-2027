@@ -1,6 +1,6 @@
 # Track E pre-registration
 
-**Status: DRAFT, open for comments.** The team is asked whether the plan looks fine; we do not wait for
+**Status: Part A is frozen (13 Dec 2026, launch of `e0_sft_s1337`). Part B is a draft.** The team is asked whether the plan looks fine; we do not wait for
 a formal approval from everyone. Items marked **[team]** are proposals that stand as written unless
 someone objects. Part A is frozen by the commit used to launch the control run `e0_sft_s1337`, Part B by
 the commit used for the first looped run. After that, a part changes only with a dated amendment at the
