@@ -73,10 +73,10 @@ Goal: **start the plain SFT control as soon as possible**, then implement the lo
 ### Phase 0: Decisions and environment
 Nothing else can start without these.
 
-- **0.1 Where we run.** Decided by the team: Cihan's **RTX 4070 Ti Super** machine, set up remotely, for all runs including the control. The protocol names one RTX 3090 (PROTOCOL:13) and the instructor has not confirmed the substitution, so this is a **disclosed departure** (PROTOCOL:3): GPU model, GPU-hours and timings are reported for the 4070 Ti Super and are not comparable with 3090 figures. Still to do on that machine: record OS, driver, torch/CUDA, and whether `flash-attn` and `liger_kernel` import (without flash-attn the generator recomputes the whole prefix, `sft/generation.py`); record free VRAM with `nvidia-smi` before the first run.
+- **0.1 Where we run.** Decided on 13 Dec 2026: **everything in the cloud**, first on Modal within its free monthly credits, then on Vast.ai. This replaces the earlier choice of Cihan's RTX 4070 Ti Super, whose 16 GB are also too few for the default batch (the pilot allocated 17.6 GiB). Modal has no RTX 3090; we use its A10 (24 GB), and it may assign an A10 or an A10G, about 10% apart in speed, so timings of different runs are not directly comparable (`run.json` records which one). The protocol names one RTX 3090 (PROTOCOL:13), so runs on Modal are a **disclosed departure** (PROTOCOL:3): GPU model, GPU-hours and timings are reported as measured and are not comparable with 3090 figures. Vast.ai rents the RTX 3090. **Runs that are compared with each other use the same platform and GPU type**: if we move to Vast.ai, we move between comparisons and rerun the control there.
 - **0.2 Starter checks and environment.** `python3 scripts/check_starter.py` and `verify_artifacts.py --checkpoints none`; `scripts/install.sh` (installs only `requirements.txt`), then `pip install -r requirements-eval.txt` **and** `requirements-sft.txt` (needed for `lm_eval` and IFEval); `python -m unittest discover -s tests -v` (no GPU).
 - **0.3 Artifacts.** Download and verify the 50B checkpoint (`download_checkpoints.py --checkpoint 50b`, `verify_artifacts.py --checkpoints 50b`).
-- **0.4 Instructor questions: none left to send.** Settled by the course text: the IFEval dev/test split is allowed (`docs/TRACKS.md:63-65`: "a fixed development split for decisions and an untouched test split for the final report"; "a frozen IFEval subset/protocol"), provided the subset is fixed and declared before training. Team decision: the 4070 Ti Super is used without waiting for confirmation (not confirmed by the instructor; disclosed as a departure in 0.1). Looping is treated as allowed: `PROTOCOL.md:36` allows an architecture change with an evaluator adapter (examples, targets, normalization and scoring unchanged), `INSTRUCTOR.md:41` lists architecture innovations as student work, and `TRACKS.md` (E) requires extra parameters to stay in the inventory; none states it explicitly for route E, so this is a team decision, not an instructor confirmation. Near-duplicate removal: exact dedup + 13-gram decontamination is the default; MinHash is an optional addition (1A), and the limit is declared in the report either way. Our frozen test is not sent for approval: we evaluate locally and report it as our own test, labelled a development-set result (`PROTOCOL.md:66`); the instructor may re-run the results on their side, which the course files do not state. Prompt-set scoring: blind human scoring by two of us is the default; a model judge stays optional, and if used it is disclosed and calibrated with human examples (`TRACKS.md:65`). There is no GPU-hour budget from the instructor, so the team sets its own cap after the Phase 1 measurements (pilot throughput, IFEval time) and writes it in the pre-registration (1C); seeds beyond 1337 and every optional extra are conditional on that cap (`PROTOCOL.md:72`). No instructor question is open.
+- **0.4 Instructor questions: none left to send.** Settled by the course text: the IFEval dev/test split is allowed (`docs/TRACKS.md:63-65`: "a fixed development split for decisions and an untouched test split for the final report"; "a frozen IFEval subset/protocol"), provided the subset is fixed and declared before training. Team decision: the cloud GPUs of 0.1 are used without waiting for confirmation (not confirmed by the instructor; disclosed as a departure in 0.1). Looping is treated as allowed: `PROTOCOL.md:36` allows an architecture change with an evaluator adapter (examples, targets, normalization and scoring unchanged), `INSTRUCTOR.md:41` lists architecture innovations as student work, and `TRACKS.md` (E) requires extra parameters to stay in the inventory; none states it explicitly for route E, so this is a team decision, not an instructor confirmation. Near-duplicate removal: exact dedup + 13-gram decontamination is the default; MinHash is an optional addition (1A), and the limit is declared in the report either way. Our frozen test is not sent for approval: we evaluate locally and report it as our own test, labelled a development-set result (`PROTOCOL.md:66`); the instructor may re-run the results on their side, which the course files do not state. Prompt-set scoring: blind human scoring by two of us is the default; a model judge stays optional, and if used it is disclosed and calibrated with human examples (`TRACKS.md:65`). There is no GPU-hour budget from the instructor, so the team sets its own cap after the Phase 1 measurements (pilot throughput, IFEval time) and writes it in the pre-registration (1C); seeds beyond 1337 and every optional extra are conditional on that cap (`PROTOCOL.md:72`). No instructor question is open.
 
 *Exit:* tests pass, 50B hash verified, GPU known.
 
@@ -161,11 +161,12 @@ Everyone reviews `sft/chat.py` and its test: the riskiest piece, and already wri
 Update by hand; tick only what is actually done and, for runs, recorded in the ledger.
 
 **Phase 0: Decisions and environment**
-- [x] 0.1 Machine decided: Cihan's RTX 4070 Ti Super (remote), for control and final runs
-- [ ] 0.1 On that machine: OS, driver, torch/CUDA, flash-attn and liger imports, free VRAM recorded; departure from the 3090 disclosed
-- [ ] 0.2 `check_starter.py`, `verify_artifacts.py --checkpoints none` pass
-- [ ] 0.2 Environment installed (`requirements.txt`, `requirements-eval.txt`, `requirements-sft.txt`), CPU tests pass
-- [ ] 0.3 50B checkpoint downloaded, hash verified
+- [x] 0.1 Machine decided: cloud only, Modal (A10) within the free credits, then Vast.ai
+- [x] 0.1 On Modal: driver, torch/CUDA, flash-attn and liger versions, free VRAM recorded (`run.json` of `e0_pilot`)
+- [ ] 0.1 Departure from the 3090 disclosed in the report
+- [x] 0.2 `check_starter.py`, `verify_artifacts.py --checkpoints none` pass
+- [x] 0.2 Environment installed (`requirements.txt`, `requirements-eval.txt`, `requirements-sft.txt`), CPU tests pass
+- [x] 0.3 50B checkpoint downloaded, hash verified
 - [x] IFEval dev/test split allowed (`TRACKS.md:63-65`)
 - [x] Looping treated as allowed (team decision from `PROTOCOL.md:36`, `INSTRUCTOR.md:41`)
 - [x] No instructor GPU-hour budget: the team sets its own cap (decided in 1C, after measurements)
@@ -177,11 +178,13 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1A IFEval dev/test subset option; launchers score dev only (`sft/ifeval_split.json`: 270 dev / 271 test, seed 1337)
 - [ ] 1A (optional) MinHash near-duplicate removal, or limit declared
 - [ ] 1A Overfit test
-- [ ] 1A `run.json` extended with hardware/software details
-- [ ] 1B `sft.prepare` run, `manifest.json` read, provenance recorded (including license and generator of `everyday-conversations`)
+- [x] 1A `run.json` extended with hardware/software details
+- [x] 1B `sft.prepare` run, `manifest.json` read: 48,022 / 986 / 992 train / dev / test conversations, 61.6M train tokens (54.3M assistant)
+- [ ] 1B Provenance recorded (including license and generator of `everyday-conversations`)
 - [ ] 1B Token budget decided from real counts
 - [ ] 1B Chat-token embedding norms measured; embedding-init decision frozen
-- [ ] 1C `e0_pilot` (20 steps) done
+- [x] 1C `e0_pilot` (20 steps) done: about 21k input tok/s on an A10G, 17.6 GiB allocated
+- [x] 1C Periodic `latest.pt` and `--resume` in `sft/train.py`, checked on CPU and on the GPU
 - [ ] 1C LR mini-sweep done (dev loss only)
 - [ ] 1C Team GPU-hour cap written down
 - [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
