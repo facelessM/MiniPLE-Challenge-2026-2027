@@ -1,0 +1,168 @@
+# Track E pre-registration
+
+**Status: DRAFT, not approved.** Part A must be approved before the control run `e0_sft_s1337`
+starts; Part B before any looped model is trained. After approval a part is changed only with a dated
+amendment at the end of this file. Items marked **[team]** are proposals that still need a decision.
+
+- **Team:** "A wild Gengar Appears!": Özgür Cihan Karahan, Gabriele Fiacconi, Musa Alasgarov,
+  Baran Berkay Hökelek
+- **Track:** E, instruction tuning of the 50B base model
+- **Research question:** does SFT make the 146M model follow verifiable instructions better, and does
+  repeating ("looping") layers 5-12 during SFT improve on plain SFT?
+
+## What we already knew when writing this
+
+The protocol asks for decisions made before the results. These numbers were already known, so they are
+listed here rather than presented as predictions (details in `experiments/LEDGER.md`):
+
+- Base model: IFEval dev strict 21.9% in chat format and 11.1% raw; HellaSwag 39.10, PIQA 67.63,
+  ARC-Easy 58.16, ARC-Challenge 27.90; L2 loss 2.7995.
+- Learning-rate sweep, 150 steps each: dev loss 1.6218, 1.5440, 1.4840, 1.4822 for AdamW 2e-5, 6e-5,
+  1.8e-4, 5.4e-4. The plan said to choose on dev loss only. That gave a near-tie between the two highest
+  rates, so we looked at the L2 loss and then added a benchmark check. The rule of that check was
+  committed before its scores existed (commit 8fcce7a): 1.8e-4 failed, 6e-5 passed.
+- After 150 steps at 6e-5, ARC-Easy is already 1.89 points below the base, close to the 2-point limit.
+- Scoring the base on IFEval dev a second time gave 21.1%.
+- No IFEval score of any fine-tuned model, and no IFEval test score of any model, has been computed.
+
+# Part A: plain SFT against the base model
+
+**Hypothesis.** SFT on general chat data teaches the model to answer an instruction instead of
+continuing the text, so verifiable instruction following improves without losing much knowledge.
+
+**Success criterion.** Both conditions must hold:
+
+1. IFEval prompt-level strict accuracy on our frozen **test** split (271 prompts) is higher than the
+   base model's: the lower bound of the paired-bootstrap 95% CI of (SFT - base) is above 0.
+2. None of HellaSwag `acc_norm`, PIQA `acc`, ARC-Easy `acc`, ARC-Challenge `acc_norm` drops by more than
+   2 points from the base.
+
+**Which base score is compared [team].** The base in the **same chat format** as the SFT model. This is
+the stricter choice: its score is inflated, because 140 of the 270 dev answers repeat the prompt, and a
+copied prompt passes checks such as keyword existence or title. The raw-prompt score and the accuracy by
+instruction type are reported next to it. They do not decide the outcome.
+
+**What would reject it.**
+
+- Condition 1 fails: the model learned the chat format, not the instructions.
+- Condition 2 fails: instruction following was bought with knowledge. The run is reported as failing the
+  criterion, whatever its IFEval score. The limit is not relaxed.
+
+**Smallest detectable difference.** If SFT and base disagree on 25% of the test prompts (an assumption),
+the paired standard error is about sqrt(0.25 / 271) = 3.0 points, so gains below about 6 points will
+probably not be distinguishable from zero.
+
+## Setup
+
+| Item | Value |
+|---|---|
+| Start | `baselines/50b/final_l3_mix.pt`, SHA256 `957249a4...a7898`; inherited budget 49,999,872,000 tokens |
+| Parameters | 146,496,016 total, all trainable, all deployed and active; no auxiliary parameters |
+| Chat-token embeddings | original 50B rows, not re-initialised |
+| Data | `HuggingFaceTB/smoltalk` at `5feaf2fd`: 48,000 smol-magpie-ultra + 2,000 everyday-conversations sampled for the recipe `sft/recipes/e0_smoltalk.json`; its IFEval-style constraint subset is excluded |
+| Splits | by conversation, 48,022 train / 986 dev / 992 test; manifest SHA256 `6dd89ec5...e974` |
+| Tokenizer, template, masks | frozen course tokenizer; `sft/chat.py`; loss on assistant tokens only |
+| **Token budget [team]** | one epoch: 61,618,764 input tokens, 54,323,681 of them assistant tokens; 1,018 steps |
+| Optimizer | fresh Muon + AdamW, peak rates 8e-5 / 6e-5, 3% linear warmup, then linear decay to 0, no weight decay, gradient clipping 1.0 |
+| Batch | 4 microbatches of at most 16,384 padded tokens |
+| Dev evaluation | every 100 steps and at the end; the **final** checkpoint is used, with no early stopping |
+| Seed | 1337 |
+| GPU | one Modal A10G or A10 (24 GB), a disclosed departure from the RTX 3090; about 17.6 GiB allocated |
+
+Command: `SEED=1337 bash experiments/e0_plain_sft.sh --resume`
+
+**IFEval protocol.** Dataset `966cd895`, split frozen in `sft/ifeval_split.json` (270 dev / 271 test).
+Each prompt is one user turn; greedy decoding, at most 1,280 new tokens. Every decision uses dev. The
+test split is scored once, in Phase 5.
+
+**Numerical noise of the generator.** The plan asked for cached generation to be identical to full
+recomputation. It is not: 13 of 32 chat answers match. The first difference is always at a near-tie
+between two tokens (within 5 BF16 steps), and the same checkpoint can also answer differently in two runs. We therefore
+replace the identity requirement with a measurement: scoring the base twice gave
+21.9% and 21.1% (59 and 57 of 270 prompts). 195 answers were identical and 4 prompts changed outcome. This
+run-to-run noise (0.7 points, one repetition) is small next to the 3-point standard error above. It does
+not rule out a small systematic difference between cached and full generation.
+
+**If the control exceeds the 2-point limit.** It stays the Track E result and the control of Part B. As a
+separate, secondary result we interpolate the weights, (1 - a) x base + a x SFT, for a in {0.25, 0.5,
+0.75}, and take the a with the best IFEval dev score among those inside the limit. If none is inside,
+we report that. This needs no further training.
+
+**Limits declared in advance.**
+
+- The benchmarks were used to choose the learning rate, and may be used to choose a. They are
+  development measurements, not an untouched test.
+- Only exact duplicates are removed; IFEval overlap is checked with 13-grams on user turns only.
+- One seed is a preliminary result.
+
+**Human evaluation [team].** Two members score base and SFT answers to a fixed prompt set, without
+knowing which model wrote them and in random order. Proposed rubric, 0 to 2 for each item:
+
+| | 0 | 1 | 2 |
+|---|---|---|---|
+| Follows the request | ignores or copies it | partly | fully |
+| Correct | wrong or meaningless | minor errors | no errors |
+| Readable and finished | repetitive or cut off | some problems | clear, ends by itself |
+
+We report means, exact agreement and Cohen's kappa. The prompt set is **not written yet**: it must be
+committed before anyone reads an answer of the control. The 12 demo prompts (`sft/prompts/demo.jsonl`) do
+not count, because the base answers to them have already been seen.
+
+# Part B: looped SFT against plain SFT
+
+Nothing here affects the control run. It can be approved later, but before the first looped run.
+
+**Hypothesis.** Repeating layers 5-12, with r sampled in 1..4 during SFT, lets the model use extra
+computation and lowers the loss on held-out answers.
+
+**Treatment.** Same data, batch order, budget, optimizer and seed as the control. The only change is the
+loop, with a zero-initialised gate of 640 parameters (146,496,656 in total). The comparison is matched in
+tokens, not in computation; FLOPs are reported next to every result.
+
+**Pilot.** Control and looped model, seeds 1337 and 1338, at the full budget of one epoch. The Part A run
+is the control for seed 1337 if the GPU type is the same.
+
+| Outcome | Rule, on dev assistant loss |
+|---|---|
+| **GO** | loss at r = 2 is lower than the control by more than M = max(gap between the two control seeds, delta), the lower bound of the paired per-conversation bootstrap 95% CI of the gain is above 0, **and** loss at r = 2 is lower than at r = 1 by more than M |
+| **No information** | the gate did not open; a retry needs a new amendment |
+| **NO-GO** | anything else: we stop, report the negative result and run the fallback |
+
+Values to fix **[team]**:
+
+- delta = 0.01 nats.
+- Gate gain k = 10 (effective gate g = 10 x parameter). With a peak rate of 6e-5 decaying over about
+  1,000 steps, a parameter moves by at most about 0.03, which would leave the loop almost switched off.
+- The gate "did not open" if the mean of |g| is below 0.01 at the end.
+
+**Final success, only after GO.** The lower bound of the paired-bootstrap 95% CI of (looped - plain) on
+IFEval test strict is above 0, with per-prompt scores averaged over seeds, and each benchmark stays
+within 2 points of the control.
+
+**Fallback after NO-GO.** Data-quantity curve of plain SFT: 10,000 / 25,000 / all 48,022 conversations,
+same recipe, seed 1337. The last point is the Part A run.
+
+# Budget [team]
+
+| Item | GPU-hours | Basis |
+|---|---:|---|
+| Already used | about 1.5 | ledger and billing |
+| Part A control with its evaluation | about 1.3 | measured speed and base evaluation |
+| Part B pilot: one more control, two looped runs | about 6 | looped training estimated at 1.7x the control |
+| Final runs or fallback, test evaluation | about 6 | estimate |
+| **Proposed cap** | **20** | about $26 at the measured $1.31 per hour |
+
+Modal includes $30 of credits per month, and the spend limit stays at $0. Seeds beyond these and optional
+extras are run only inside the cap. A run is stopped for a non-finite loss; a failed or stopped run stays
+in the ledger.
+
+# References
+
+- McLeish, Geiping et al., "Teaching Pretrained Language Models to Think Deeper with Retrofitted
+  Recurrence", arXiv:2511.07384
+- IFEval: `google/IFEval`, scored through `lm_eval`; SmolTalk: `HuggingFaceTB/smoltalk`
+- Plan and reasoning: `piano_E.md`; runs: `experiments/LEDGER.md`
+
+# Amendments
+
+None.

@@ -89,7 +89,7 @@ Nothing else can start without these.
 - Optional: MinHash near-duplicate removal in `sft/prepare.py`; if skipped, declare that only exact duplicates are removed and decontamination checks user turns only (`TRACKS.md:63` asks for near-duplicate removal).
 - Overfit test: a tiny batch to ~0 loss.
 - Extend `run.json` with GPU UUID, driver, FlashAttention/Liger versions, compile flags, thread counts, peak reserved memory (PROTOCOL:58), or save an `nvidia-smi` and version dump per run.
-- **1B. Data and embeddings.** Run `python -m sft.prepare --recipe sft/recipes/e0_smoltalk.json` and read `manifest.json` (real tokens per split, drops by reason, IFEval overlap). **Decide the SFT token budget from it.** Record provenance. Dataset card facts: Smol-Magpie-Ultra is Apache-2.0 and was generated with Llama-3.1-405B-Instruct; `smol-magpie-ultra` (431k rows) and `everyday-conversations` (2.38k rows) exist under those names; the card names no generator or license line for `everyday-conversations`, so read its linked dataset card and record both before any reported run; `smol-constraints` (excluded by our recipe) is described as decontaminated against IFEval. Measure the chat-token embedding norms (ids 32760–32763, probably untrained). **Freeze the embedding-init decision now**: a changed init would make the control differ from the treatment and counts as a change to the 50B weights.
+- **1B. Data and embeddings.** Run `python -m sft.prepare --recipe sft/recipes/e0_smoltalk.json` and read `manifest.json` (real tokens per split, drops by reason, IFEval overlap). **Decide the SFT token budget from it.** Record provenance. Dataset card facts: Smol-Magpie-Ultra is Apache-2.0 and was generated with Llama-3.1-405B-Instruct; `smol-magpie-ultra` (431k rows) and `everyday-conversations` (2.38k rows) exist under those names; the card names no generator or license line for `everyday-conversations` (not looked up further, see the checklist); `smol-constraints` (excluded by our recipe) is described as decontaminated against IFEval. Measure the chat-token embedding norms (ids 32760–32763, probably untrained). **Freeze the embedding-init decision now**: a changed init would make the control differ from the treatment and counts as a change to the 50B weights.
 - **1C. LR sweep and pre-registration.** `e0_pilot` (20 steps: memory and throughput on the real GPU); LR mini-sweep (3 values, small subset, 1 seed) judged on **dev loss only**; note that this tunes only the control (disclosed, PROTOCOL:74) unless the loop arm gets the same sweep. **Pre-register** in `templates/PROPOSAL.md`: token budget, IFEval split rule, prompt set and rubric, decoding, both success criteria above, δ, the GO/NO-GO rule, the gate learning rate, the fallback.
 - **1D. Control run.** `SEED=1337 bash experiments/e0_plain_sft.sh` → `e0_sft_s1337`, with dev-split IFEval, four benchmarks, samples.
 
@@ -180,7 +180,7 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1A Overfit test (`e0_overfit`)
 - [x] 1A `run.json` extended with hardware/software details
 - [x] 1B `sft.prepare` run, `manifest.json` read: 48,022 / 986 / 992 train / dev / test conversations, 61.6M train tokens (54.3M assistant)
-- [ ] 1B Provenance recorded (including license and generator of `everyday-conversations`)
+- [x] 1B Provenance recorded: dataset name and pinned revision in the recipe and `manifest.json`. The license and generator of `everyday-conversations` are not looked up (team decision, 13 Dec 2026): no course document asks for them for SFT data
 - [ ] 1B Token budget decided from real counts
 - [x] 1B Chat-token embeddings measured (`experiments/chat_token_norms.py`, `experiments/end_token_check.py`). In the 50B the eight unused special tokens have nearly the same output row (pairwise cosine 0.999) and untrained PLE rows (norm about 0.68, median of ordinary tokens 14.2). `<|assistant_end|>` is the top prediction at 0% of the 2,999 dev answer ends for the 50B and at 26% after the 20 steps of `e0_pilot`, where no other special token is ever on top
 - [x] 1B Embedding-init decision (13 Dec 2026): **keep the original 50B rows**, no re-initialisation. Confirmed by the LR sweep: after 150 steps the end-of-answer token is on top at 82-91% of dev answer ends, up from 26% in the pilot
@@ -189,16 +189,16 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1C LR mini-sweep done (dev loss only). AdamW 2e-5, 6e-5, 1.8e-4, 5.4e-4 gave dev loss 1.6218, 1.5440, 1.4840, 1.4822 and L2 loss 2.8431, 2.8997, 3.0258, 3.3263. All four runs are done. Dev loss alone would pick 5.4e-4 by 0.0018, a near-tie; we prefer 1.8e-4 because of the L2 loss, a tie-break decided **after** seeing these numbers (to be disclosed in the pre-registration)
 - [x] 1C Learning rate fixed at **AdamW 6e-5 / Muon 8e-5** by a retention check (1.8e-4 lost 3.24 points on ARC-Easy, 6e-5 lost 1.89), rule written before its results (`experiments/e0_lr_retention.sh`): use 1.8e-4 if no benchmark of its 150-step checkpoint drops by more than 2 points from the base; otherwise the same check on 6e-5; if both fail, stop and discuss. 150 steps are far fewer than the 1,018 of the control, so passing is no guarantee for the full run
 - [ ] 1C Team GPU-hour cap written down
-- [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
+- [ ] 1C Pre-registration approved by the team (draft in `experiments/PROPOSAL.md`; the human-evaluation prompt set is still to be written)
 - [ ] 1D `e0_sft_s1337` trained and evaluated on dev
 - [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both); run on the base: 21.9% strict in chat format, 11.1% raw. The chat score is inflated by answers that repeat the prompt (140/270), so the pre-registration must fix which base format is compared
-- [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; the effect on the IFEval score is not measured yet
+- [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; repeating the IFEval run moves the score by 0.7 points
 - [x] Off-path: `e0_base` ledger row
 - [x] Off-path: own L2 CE script (`sft/evaluate_l2.py`, batch 20 like the reference)
 - [x] Off-path: base L2 CE re-measured: 2.7995 (course reference 2.7997)
 - [x] Off-path: dev/test held-out loss evaluator with per-conversation rows (`sft/heldout_loss.py`) *(not yet run)*
 - [x] Off-path: early stop in the cached generator; cached vs uncached check written (`sft/check_generation.py`, in both E0 scripts)
-- [ ] Off-path: cached == uncached check run on the GPU for the base model (before trusting any IFEval number)
+- [x] Off-path: cached vs uncached check run on the GPU for the base model: not identical (13/32), differences only at near-ties. Scoring the base twice moves IFEval dev strict from 21.9% to 21.1%, so the pre-registration replaces the identity requirement with this measured noise
 
 **Phase 2: Looped model (code)**
 - [ ] 2.1 `loop_model.py` written (gate gain decided)
