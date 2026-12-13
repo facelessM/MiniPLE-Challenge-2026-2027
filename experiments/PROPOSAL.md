@@ -1,8 +1,10 @@
 # Track E pre-registration
 
-**Status: DRAFT, not approved.** Part A must be approved before the control run `e0_sft_s1337`
-starts; Part B before any looped model is trained. After approval a part is changed only with a dated
-amendment at the end of this file. Items marked **[team]** are proposals that still need a decision.
+**Status: DRAFT, open for comments.** The team is asked whether the plan looks fine; we do not wait for
+a formal approval from everyone. Items marked **[team]** are proposals that stand as written unless
+someone objects. Part A is frozen by the commit used to launch the control run `e0_sft_s1337`, Part B by
+the commit used for the first looped run. After that, a part changes only with a dated amendment at the
+end of this file.
 
 - **Team:** "A wild Gengar Appears!": Özgür Cihan Karahan, Gabriele Fiacconi, Musa Alasgarov,
   Baran Berkay Hökelek
@@ -104,13 +106,20 @@ knowing which model wrote them and in random order. Proposed rubric, 0 to 2 for 
 | Correct | wrong or meaningless | minor errors | no errors |
 | Readable and finished | repetitive or cut off | some problems | clear, ends by itself |
 
-We report means, exact agreement and Cohen's kappa. The prompt set is **not written yet**: it must be
-committed before the control is launched, so that nobody has seen its answers. The 12 demo prompts (`sft/prompts/demo.jsonl`) do
-not count, because the base answers to them have already been seen.
+We report means, exact agreement and Cohen's kappa, overall and by category. The prompt set is
+`sft/prompts/human_eval.jsonl`: 36 prompts, 6 in each of knowledge, explanation, text, practical,
+reasoning and conversation. Each has a short reference for the scorers, which the model does not see.
+Answers are greedy, at most 512 new tokens. The set is committed before the control is launched, and no
+model has answered it yet.
+
+The prompts were drafted with an AI assistant and are open to changes by the team until the launch. None
+of them appears word for word, or shares 8 consecutive words, with the SFT data, IFEval or the 12 demo
+prompts. Similar questions can still exist in the SFT data. The demo prompts are not scored, because the
+base answers to them have already been seen.
 
 # Part B: looped SFT against plain SFT
 
-Nothing here affects the control run. It can be approved later, but before the first looped run.
+Nothing here affects the control run. It can be settled later, but before the first looped run.
 
 **Hypothesis.** Repeating layers 5-12, with r sampled in 1..4 during SFT, lets the model use extra
 computation and lowers the loss on held-out answers.

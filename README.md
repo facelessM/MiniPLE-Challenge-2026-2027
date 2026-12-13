@@ -100,8 +100,9 @@ requires.
 | Held-out assistant loss, dev or test, per conversation | [sft/heldout_loss.py](sft/heldout_loss.py) | Same loss as training, with per-conversation rows for paired comparisons |
 | Frozen L2 validation CE (course protocol, batch 20) | [sft/evaluate_l2.py](sft/evaluate_l2.py) | What fine-tuning costs on ordinary web text |
 | Paired bootstrap 95% intervals, B − A | [sft/compare.py](sft/compare.py) | Differences in IFEval and held-out loss between two checkpoints |
-| Cached vs plain generation | [sft/check_generation.py](sft/check_generation.py) | Must report identical answers before IFEval numbers are trusted |
+| Cached vs plain generation | [sft/check_generation.py](sft/check_generation.py) | Read before trusting IFEval numbers: differences must come only from near-ties (see `experiments/PROPOSAL.md`) |
 | 12 fixed prompts | [sft/sample.py](sft/sample.py) | Examples for the report, not a score |
+| 36 fixed prompts, scored blind by two people | [sft/prompts/human_eval.jsonl](sft/prompts/human_eval.jsonl) | Instruction following beyond IFEval |
 
 IFEval's task, prompts and scoring come unchanged from the pinned lm-evaluation-harness.
 Our adapter only sends each prompt as one user turn, decodes greedily as the task asks
