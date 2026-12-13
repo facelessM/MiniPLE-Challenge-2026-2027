@@ -186,7 +186,8 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1B Embedding-init decision (13 Dec 2026): **keep the original 50B rows**, no re-initialisation. Confirmed by the LR sweep: after 150 steps the end-of-answer token is on top at 82-91% of dev answer ends, up from 26% in the pilot
 - [x] 1C `e0_pilot` (20 steps) done: about 21k input tok/s on an A10G, 17.6 GiB allocated
 - [x] 1C Periodic `latest.pt` and `--resume` in `sft/train.py`, checked on CPU and on the GPU
-- [ ] 1C LR mini-sweep done (dev loss only). AdamW 2e-5, 6e-5, 1.8e-4, 5.4e-4 gave dev loss 1.6218, 1.5440, 1.4840, 1.4822 and L2 loss 2.8431, 2.8997, 3.0258, 3.3263. All four runs are done; the choice is the group's
+- [ ] 1C LR mini-sweep done (dev loss only). AdamW 2e-5, 6e-5, 1.8e-4, 5.4e-4 gave dev loss 1.6218, 1.5440, 1.4840, 1.4822 and L2 loss 2.8431, 2.8997, 3.0258, 3.3263. All four runs are done. Dev loss alone would pick 5.4e-4 by 0.0018, a near-tie; we prefer 1.8e-4 because of the L2 loss, a tie-break decided **after** seeing these numbers (to be disclosed in the pre-registration)
+- [ ] 1C Learning rate fixed by a retention check, rule written before its results (`experiments/e0_lr_retention.sh`): use 1.8e-4 if no benchmark of its 150-step checkpoint drops by more than 2 points from the base; otherwise the same check on 6e-5; if both fail, stop and discuss. 150 steps are far fewer than the 1,018 of the control, so passing is no guarantee for the full run
 - [ ] 1C Team GPU-hour cap written down
 - [ ] 1C Pre-registration written (`PROPOSAL.md`, prompt set, rubric, δ, GO/NO-GO, gate lr, fallback)
 - [ ] 1D `e0_sft_s1337` trained and evaluated on dev
