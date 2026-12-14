@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "status": "completed_pending_human_eval_scoring",
+  "track": "E",
+  "run_name": "e3_constraints_s1337",
+  "hypothesis": "Track E (Part A): full supervised fine-tuning of the 50B base model (146.5M params) on multi-turn chat data with varied-wording synthetic constraints teaches general instruction following (higher IFEval strict accuracy than the unmodified 50B base in chat format) while keeping all four retention benchmarks within 2.0 points of the base. Part B (looped SFT, e1_loop_s1337 and e5_loop_smol_s1337) tested whether repeating layers 5-12 during SFT improves held-out dev loss over plain SFT.",
+  "code_revision_or_patch": "a54d7f34eb1b100988b8b22123364c675488069a (resumed at 3da3918e9317f34732a6f53e140ef6cf57514746; Phase 5 final_test at 5fd0d8d)",
+  "command": "SEED=1337 bash experiments/e3_constraints_sft.sh --resume",
+  "seed": 1337,
+  "starting_condition": "50B_adaptation",
+  "base_checkpoint_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+  "inherited_training_tokens": 49999872000,
+  "parameters": {
+    "unique_total_during_training": 146496016,
+    "trainable": 146496016,
+    "active_per_token": 146496016,
+    "auxiliary": 0,
+    "deployed": 146496016
+  },
+  "data": {
+    "manifest": "data/sft/e3_constraints/manifest.json (sha256: 1fd71c4d27b16929eb7fdee33818a55634cfff6ff93a42d08668504024a583a2)",
+    "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+    "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+    "sources_and_revisions": [
+      "HuggingFaceTB/smoltalk@5feaf2fd3ffca7c237fc38d1861bc30365d48ffa (subsets: smol-magpie-ultra 48000, everyday-conversations 2000; train/dev/test = 48022/986/992 conversations)",
+      "Synthetic varied-wording constraints added to 60% of train attempts via sft/add_constraints.py --wording varied (no 5-gram overlap with google/IFEval@966cd89545d6b6acfd7638bc708b98261ca58e84)"
+    ],
+    "mixture_by_token_count": "1 epoch over 48,022 train conversations (62,956,191 input tokens; 54,756,805 unmasked assistant tokens; 64,480,551 padded tokens)",
+    "nonpadding_token_exposures": 62956191,
+    "replayed_tokens": 605900,
+    "auxiliary_prediction_events": 0,
+    "sft_unmasked_response_tokens": 54756805
+  },
+  "training": {
+    "effective_batch_tokens": 65536,
+    "context_length": 2048,
+    "optimizer_and_schedule": "Hybrid Muon (lr=8e-5) + AdamW (lr=6e-5, wd=0.0), 3% linear warmup (31 steps) + cosine decay over 1,039 steps (1 epoch), grad_clip=1.0",
+    "precision": "bfloat16 (tf32_matmul=false)",
+    "eval_grid_tokens": null,
+    "all_attempts_gpu_hours": 9.82
+  },
+  "evaluation": {
+    "final_ce": 3.049382083117962,
+    "target_ce": 3.0082439556717873,
+    "target_reached": false,
+    "preceding_evaluation": null,
+    "qualifying_evaluation": {
+      "note": "Track E primary result is negative on both Part A conditions (base beats SFT on raw chat IFEval strict because base copies prompts; ARC-Easy drops by 4.12 pp). e3_constraints_s1337 is the strongest trained SFT model on both dev and untouched test splits. Part B looped SFT was NO-GO on dev.",
+      "ifeval_dev_prompt_strict": 0.0926,
+      "ifeval_test_prompt_strict": 0.12546125461254612,
+      "ifeval_test_inst_strict": 0.2,
+      "ifeval_test_prompt_loose": 0.14022140221402213,
+      "ifeval_test_base_prompt_strict": 0.2029520295202952,
+      "ifeval_test_control_prompt_strict": 0.06273062730627306,
+      "ifeval_test_non_copied_correct": 33,
+      "ifeval_test_base_non_copied_correct": 11,
+      "heldout_dev_assistant_loss": 1.3738649541111652,
+      "heldout_test_assistant_loss": 1.3636,
+      "l2_validation_ce": 3.049382083117962,
+      "l2_validation_perplexity": 21.102300925065546
+    },
+    "actual_evaluation_token_positions": [
+      62956191
+    ],
+    "checkpoint_sha256": "87fbe294eec81c2c8c8244269b7f1e5420d87ec7df983328254bbcf9edff0436",
+    "benchmark_outputs": [
+      {
+        "task": "hellaswag",
+        "metric": "acc_norm",
+        "value": 0.3899621589324836,
+        "delta_vs_base_pp": -0.10,
+        "file": "runs/e3_constraints_s1337/benchmarks.json"
+      },
+      {
+        "task": "piqa",
+        "metric": "acc",
+        "value": 0.6713819368879217,
+        "delta_vs_base_pp": -0.49,
+        "file": "runs/e3_constraints_s1337/benchmarks.json"
+      },
+      {
+        "task": "arc_easy",
+        "metric": "acc",
+        "value": 0.5404040404040404,
+        "delta_vs_base_pp": -4.12,
+        "file": "runs/e3_constraints_s1337/benchmarks.json"
+      },
+      {
+        "task": "arc_challenge",
+        "metric": "acc_norm",
+        "value": 0.2790102389078498,
+        "delta_vs_base_pp": 0.0,
+        "file": "runs/e3_constraints_s1337/benchmarks.json"
+      }
+    ],
+    "task_specific_outputs": [
+      "runs/final_test/e0_base/ifeval_test.json",
+      "runs/final_test/e0_sft_s1337/ifeval_test.json",
+      "runs/final_test/e2_constraints_s1337/ifeval_test.json",
+      "runs/final_test/e3_constraints_s1337/ifeval_test.json",
+      "runs/final_test/e4_smol_smoltalk_s1337/ifeval_test.json",
+      "runs/final_test/interp_e0_sft_s1337_a0.25/ifeval_test.json",
+      "runs/final_test/e0_base/heldout_test.json",
+      "runs/final_test/e0_sft_s1337/heldout_test.json",
+      "runs/final_test/e2_constraints_s1337/heldout_test.json",
+      "runs/final_test/e3_constraints_s1337/heldout_test.json",
+      "runs/final_test/e4_smol_smoltalk_s1337/heldout_test.json",
+      "runs/final_test/interp_e0_sft_s1337_a0.25/heldout_test.json",
+      "runs/human_eval/scorer_1.xlsx (pending blind scoring)",
+      "runs/human_eval/scorer_2.xlsx (pending blind scoring)"
+    ],
+    "test_set_status": "evaluated_once_on_2026-12-14_after_dev_freeze_per_Amendment_5"
+  },
+  "timing": {
+    "definition": "Modal A10 wall-clock training time excluding evaluation; no speed claims made (hardware departs from RTX 3090)",
+    "process_to_target_seconds": null,
+    "training_start_to_target_seconds": 2822.5065455436707,
+    "compile_cache_policy": "torch.compile disabled (compile=false)",
+    "segments_and_interruptions": [
+      "Interrupted at step 410 by local launcher shutdown; resumed cleanly from step 400 (10 steps replayed, 27.45 s lost)"
+    ],
+    "preprocessing_seconds": null,
+    "peak_allocated_gib": 17.63684844970703,
+    "peak_reserved_gib": 21.771484375
+  },
+  "environment": {
+    "gpu_model_and_uuid": "NVIDIA A10 (GPU-d868152f-83aa-77e2-9374-b5350b752c9e; resume: GPU-aa57e383-d610-0714-8dda-476450d1e8c9)",
+    "gpu_power_clock_policy": "Cloud-managed Modal default (not RTX 3090; no speed claims)",
+    "driver_cuda_pytorch": "Driver 620.70.10 / CUDA 12.8 / PyTorch 2.8.0+cu128 / flash-attn 2.8.3.post1 / liger-kernel 0.8.4",
+    "package_versions_file": "runs/env_modal/packages.txt",
+    "cpu_ram_storage": "Modal container: 4 vCPU, 16 GiB RAM, Modal Volumes miniple-runs and miniple-data",
+    "compile_and_thread_settings": "compile=false, torch_threads=4, OMP_NUM_THREADS=4"
+  },
+  "correctness_checks": [
+    "scripts/check_starter.py and scripts/verify_artifacts.py --checkpoints 50b passed",
+    "CPU unit tests (python -m unittest discover -s tests) covering chat template, loss masks, target shift, looped gate=0 equivalence, causality, parameter count, and separate r RNG",
+    "e0_overfit: 8 conversations memorised to loss 7e-8 (pass < 0.1)",
+    "e0_resume_check: kill at step 13 and resume from step 10 matched uninterrupted dev loss 1.7083",
+    "Independent recount of 3 IFEval instruction types agreed on 84/84 checks",
+    "Leakage checks (sft/leakage.py): zero 8-gram overlap with IFEval, zero 5-gram overlap for synthetic constraint templates"
+  ],
+  "limitations": [
+    "Single seed (1337) for all full runs; results are preliminary.",
+    "Cloud GPUs (Modal A10/A10G, and A100-40GB for e5_loop_smol_s1337) used instead of RTX 3090; no speed claims made.",
+    "Blind human evaluation (36 prompts, e0_base vs e0_sft_s1337) generated and ready, awaiting completion by two scorers.",
+    "Part A fails both pre-registered criteria on dev and test; Part B looped SFT is NO-GO within our ~53M assistant-token budget (hundreds of times smaller than McLeish et al. 2025)."
+  ]
+}
