@@ -1,0 +1,50 @@
+[
+  {
+    "model": "Base (50B)",
+    "run": "e0_base",
+    "prompts": 270,
+    "correct": 59,
+    "correct_repeating_prompt": 51,
+    "correct_not_repeating": 8
+  },
+  {
+    "model": "Interpolated, a=0.25",
+    "run": "interp_e0_sft_s1337_a0.25",
+    "prompts": 270,
+    "correct": 36,
+    "correct_repeating_prompt": 26,
+    "correct_not_repeating": 10
+  },
+  {
+    "model": "Control",
+    "run": "e0_sft_s1337",
+    "prompts": 270,
+    "correct": 14,
+    "correct_repeating_prompt": 2,
+    "correct_not_repeating": 12
+  },
+  {
+    "model": "+ constraints",
+    "run": "e2_constraints_s1337",
+    "prompts": 270,
+    "correct": 18,
+    "correct_repeating_prompt": 2,
+    "correct_not_repeating": 16
+  },
+  {
+    "model": "+ varied wording",
+    "run": "e3_constraints_s1337",
+    "prompts": 270,
+    "correct": 25,
+    "correct_repeating_prompt": 1,
+    "correct_not_repeating": 24
+  },
+  {
+    "model": "Smol-SmolTalk",
+    "run": "e4_smol_smoltalk_s1337",
+    "prompts": 270,
+    "correct": 21,
+    "correct_repeating_prompt": 2,
+    "correct_not_repeating": 19
+  }
+]

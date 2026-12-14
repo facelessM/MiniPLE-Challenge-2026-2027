@@ -295,6 +295,10 @@ common phrases, not benchmark questions.
 lower bound of the paired 95% CI above 0. Copied prompts are reported. If only the benchmark limit fails, the interpolation
 rule of Part A applies. The result is labelled exploratory. After it, plain SFT recipes are closed.
 
+**Outcome, 14 Dec 2026.** Negative. IFEval dev 7.8%: -14.1 points from the base (95% CI -19.6 to -8.9) and +2.6 over the control
+(CI -0.7 to +5.9), so both IFEval criteria fail; ARC-Easy -2.53 fails the benchmark limit. Both Part A conditions
+fail, so this run is not interpolated. Plain SFT recipes are closed.
+
 ## Amendment 4, 14 Dec 2026: a looped run whose gate can open
 
 **Decided while `e1_loop_s1337` was still running**, from its log at step 600 of 1,018: the mean effective gate is 0.008,
@@ -317,3 +321,17 @@ bound of the paired CI above 0, mean gate at least 0.01. The deadline is today, 
 
 **Hardware.** The tests and this run use a faster card (Modal A100-40GB) to finish in time, while the control uses an A10. Speeds
 are not compared.
+
+## Amendment 5, 14 Dec 2026: what is scored on the test splits
+
+**Written before any test score exists, after all dev scores of plain SFT.** `experiments/final_test.sh` scores once the
+IFEval test split (271 prompts, chat format) and the test split of the control's data (992 conversations, assistant loss) for:
+`e0_base`, `e0_sft_s1337`, `e2_constraints_s1337`, `e3_constraints_s1337`, `e4_smol_smoltalk_s1337` and
+`interp_e0_sft_s1337_a0.25` (the a chosen on dev). All six are reported.
+
+The Part A criterion is read on `e0_sft_s1337` against `e0_base`. The other comparisons with the base are secondary. The looped
+models are not scored on test, because that comparison was planned only after GO.
+
+**Copied prompts.** The split of correct answers into those that contain at least half of the prompt's 8-word sequences and those
+that do not was found on dev, after the scores. On test it is computed with the same definition and reported as a check of that
+observation. It decides nothing.

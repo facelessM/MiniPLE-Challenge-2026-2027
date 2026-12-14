@@ -1,0 +1,59 @@
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+  \caption{SFT on the development split. Benchmarks: accuracy (\%) for the base, change in points for the others; \textbf{bold} exceeds the 2-point limit. Loss: assistant tokens of the control's dev set. L2: frozen validation loss.}
+  \label{tab:sft}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    Model & IFEval & Loss & L2 & HellaS. & PIQA & ARC-E & ARC-C \\
+    \midrule
+    Base (50B) & 21.9 & 1.879 & 2.800 & 39.10 & 67.63 & 58.16 & 27.90 \\
+    Control & 5.2 & 1.371 & 3.031 & $-$0.26 & $-$0.44 & \textbf{$-$2.31} & $+$0.51 \\
+    + constraints & 6.7 & 1.372 & 3.034 & $-$0.27 & $-$1.03 & \textbf{$-$4.04} & $-$1.11 \\
+    + varied word. & 9.3 & 1.374 & 3.049 & $-$0.10 & $-$0.49 & \textbf{$-$4.12} & 0.00 \\
+    Smol-SmolTalk & 7.8 & 1.392 & 2.976 & $+$0.12 & $-$0.76 & \textbf{$-$2.53} & $-$0.60 \\
+    Interp. $a{=}0.25$ & 13.3 & 1.652 & -- & $+$0.17 & $+$0.05 & $-$0.08 & $+$0.17 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ifeval_copies.pdf}
+  \caption{Correct IFEval answers, split by whether the answer contains at least half of the prompt's 8-word sequences. We defined this split after seeing the scores.}
+  \label{fig:copies}
+\end{figure}
+
+\textbf{Q1: SFT fails our criterion} (\cref{tab:sft}). The control is 16.7 points below the base (CI $-21.9$ to $-11.5$). It answers fluently and stops by itself on 187 of 270 prompts (base: 33), but it ignores constraints.
+
+\textbf{The base passes by copying} (\cref{fig:copies}). Asked for a letter in lowercase, the base repeats the lowercase request and passes; the control writes ``Dear friend'' and fails. Without the answers that repeat the prompt, the order reverses: the best recipe is correct on 24 prompts and the base on 8 ($+5.9$ points, CI $+2.2$ to $+10.0$). This analysis is post hoc and does not replace the criterion. It also favours SFT, since a prompt the base copies cannot count for it: on the 60 prompts the base does not copy, the two get 6 and 8 right.
+
+\textbf{Wording matters.} With few phrasings the model learned our sentences, not the constraints: on 20 new questions it used quotation marks 20 times when asked in our words and 11 times in an IFEval-like style. With varied phrasings both were 20, and IFEval rose 4.1 points over the control (CI $+1.1$ to $+7.0$). Constraint kinds we did not teach did not improve.
+
+\textbf{Data and interpolation.} Smol-SmolTalk forgets less (L2) but is not distinguishable from the control on IFEval ($+2.6$, CI $-0.7$ to $+5.9$). Interpolation restores ARC-Easy, but 26 of its 36 correct answers are copies.
+
+\begin{table}[t]
+  \caption{Looped SFT: assistant loss on each run's dev set. The two rows use different data, so compare only within a row.}
+  \label{tab:loop}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    Gate gain $k$ & No loop & $r{=}1$ & $r{=}2$ & $r{=}4$ & mean $|g|$ \\
+    \midrule
+    10 (SmolTalk) & 1.3714 & 1.3714 & 1.3713 & 1.3712 & 0.0089 \\
+    100 (Smol-SmolTalk) & 1.3338 & \todo{?} & \todo{?} & \todo{?} & \todo{?} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Q2: looping did not help} (\cref{tab:loop}). With $k=10$ the gate stayed below 0.01, so by our rule that run says nothing about looping. We saw this during training and started a second run with a gain chosen in two 150-step tests. \TODO{result of the second run}
+
+\textbf{Final choice.} \TODO{after the test split} If we had to deploy one model, it would be \emph{+ varied wording}: it has the best IFEval score of the trained models and answers instead of copying. It does not meet our criterion, and its cost is 4.1 points on ARC-Easy.
+
+\textbf{Limits.} Every result has one seed and is preliminary. The benchmarks also guided the learning rate. The human evaluation is prepared (36 prompts, blind sheets) but \TODO{not scored}. We used cloud GPUs (A10; A100 for the second looped run) instead of an RTX 3090, so we make no speed claims. All attempts took \TODO{N} GPU-hours. A negative loop result holds for our budget, hundreds of times smaller than in~\cite{mcleish2025retrofitted}. Next, we would train the gate with its own learning rate. Code, amendments and the full ledger: \url{https://github.com/facelessM/MiniPLE-Challenge-2026-2027}.
