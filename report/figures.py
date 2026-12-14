@@ -4,7 +4,9 @@
 
 ifeval_copies: correct IFEval dev answers, split into answers that repeat the prompt and answers
 that do not. An answer repeats the prompt when it contains at least half of the prompt's 8-word
-sequences. This split was defined after seeing the scores. Underlying data: *.json next to the plots.
+sequences. This split was defined after seeing the scores.
+curves: dev loss during training, with and without the loop, and the mean gate of the looped runs.
+Underlying data: *.json next to the plots.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "Nimbus Roman", "DejaVu Serif"],
                      "font.size": 8, "text.color": INK, "axes.labelcolor": MUTED, "xtick.color": MUTED,
-                     "ytick.color": INK, "pdf.fonttype": 42})
+                     "ytick.color": INK, "pdf.fonttype": 42, "mathtext.fontset": "stix"})
 
 
 def read(path: Path) -> list[dict]:
@@ -77,6 +79,45 @@ def ifeval_copies() -> None:
     figure.savefig(OUT / "ifeval_copies.png", dpi=200, bbox_inches="tight", pad_inches=0.02)
 
 
+def curves() -> None:
+    pairs = [("SmolTalk, $k$=10", "e0_sft_s1337", "e1_loop_s1337", BLUE),
+             ("Smol-SmolTalk, $k$=100", "e4_smol_smoltalk_s1337", "e5_loop_smol_s1337", ORANGE)]
+    figure, (loss, gate) = plt.subplots(1, 2, figsize=(3.25, 1.45), gridspec_kw={"wspace": 0.42})
+    data = {}
+    for label, plain, looped, color in pairs:
+        dev = {run: [e for e in read(ROOT / f"runs/{run}/metrics.jsonl") if e["event"] == "dev"]
+               for run in (plain, looped)}
+        data[plain] = [[e["step"], e["dev_loss"]] for e in dev[plain]]
+        data[looped] = [[e["step"], e["dev_loss_by_r"]["2"], e["gate_mean_abs"]]
+                        for e in dev[looped] if "dev_loss_by_r" in e]
+        loss.plot(*zip(*data[plain]), color=color, linewidth=1.3)
+        loss.plot([r[0] for r in data[looped]], [r[1] for r in data[looped]], linestyle="none", marker="o",
+                  markersize=3.4, color=color, markeredgecolor="white", markeredgewidth=0.5)
+        gate.plot([0] + [r[0] for r in data[looped]], [0] + [r[2] for r in data[looped]], color=color, linewidth=1.3,
+                  label=label)
+    (OUT / "curves.json").write_text(json.dumps(
+        {"columns": {"plain": ["step", "dev loss"], "looped": ["step", "dev loss at r=2", "mean |g|"]}, **data},
+        indent=1) + "\n")
+    gate.axhline(0.01, color=MUTED, linewidth=0.8, linestyle=(0, (3, 2)))
+    loss.plot([], [], color=MUTED, linewidth=1.3, label="plain")
+    loss.plot([], [], color=MUTED, linestyle="none", marker="o", markersize=3.4, label="looped, $r$=2")
+    loss.legend(loc="upper right", frameon=False, fontsize=7, handlelength=1.2, borderaxespad=0)
+    for axis, title in ((loss, "dev loss"), (gate, "mean $|g|$")):
+        axis.set_title(title, fontsize=8, loc="left", color=INK, pad=4)
+        axis.set_xlabel("training step", labelpad=2)
+        axis.set_xticks([0, 500, 1000])
+        axis.grid(axis="y", color=GRID, linewidth=0.6)
+        axis.set_axisbelow(True)
+        axis.tick_params(axis="y", labelcolor=MUTED, pad=2)
+        clean(axis)
+    gate.set_ylim(0, 0.024)
+    figure.legend(*gate.get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False, fontsize=7.5,
+                  handlelength=1.2, bbox_to_anchor=(0.5, -0.28))
+    figure.savefig(OUT / "curves.pdf", bbox_inches="tight", pad_inches=0.02)
+    figure.savefig(OUT / "curves.png", dpi=200, bbox_inches="tight", pad_inches=0.02)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
+    curves()
     ifeval_copies()

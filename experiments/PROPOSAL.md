@@ -322,6 +322,12 @@ bound of the paired CI above 0, mean gate at least 0.01. The deadline is today, 
 **Hardware.** The tests and this run use a faster card (Modal A100-40GB) to finish in time, while the control uses an A10. Speeds
 are not compared.
 
+**Outcome, 14 Dec 2026.** *`e1_loop_s1337` (gain 10):* mean gate 0.0089, so **no information**, as expected. Dev loss at r = 1 / 2 / 4 is
+1.3714 / 1.3713 / 1.3712 (control 1.3714). *`e5_loop_smol_s1337` (gain 100):* the gate opened (mean 0.0124) and the result is
+**NO-GO**. Dev loss at r = 2 is 1.3338, as in the control (difference -0.00003, 95% CI -0.0003 to +0.0003), and only 0.0004 below
+r = 1 (CI 0.0002 to 0.0006), against a margin of 0.01. The mean gate peaked at 0.0186 at step 200 and then shrank, although the gain
+allowed it to grow. One seed: preliminary. *Untrained loop (g = 1) on `e0_sft_s1337`:* 1.8368 at r = 2 and 4.2774 at r = 4.
+
 ## Amendment 5, 14 Dec 2026: what is scored on the test splits
 
 **Written before any test score exists, after all dev scores of plain SFT.** `experiments/final_test.sh` scores once the

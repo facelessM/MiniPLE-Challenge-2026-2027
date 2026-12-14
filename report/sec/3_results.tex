@@ -47,12 +47,19 @@
     Gate gain $k$ & No loop & $r{=}1$ & $r{=}2$ & $r{=}4$ & mean $|g|$ \\
     \midrule
     10 (SmolTalk) & 1.3714 & 1.3714 & 1.3713 & 1.3712 & 0.0089 \\
-    100 (Smol-SmolTalk) & 1.3338 & \todo{?} & \todo{?} & \todo{?} & \todo{?} \\
+    100 (Smol-SmolTalk) & 1.3338 & 1.3342 & 1.3338 & 1.3338 & 0.0124 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\textbf{Q2: looping did not help} (\cref{tab:loop}). With $k=10$ the gate stayed below 0.01, so by our rule that run says nothing about looping. We saw this during training and started a second run with a gain chosen in two 150-step tests. \TODO{result of the second run}
+\textbf{Q2: looping did not help} (\cref{tab:loop,fig:curves}). With $k=10$ the gate stayed below 0.01, so by our rule that run says nothing about looping. We saw this during training and planned a second run, with a gain chosen in two 150-step tests. There the gate opened, yet the loss at $r=2$ equals the control's (difference below 0.0001, CI $-0.0003$ to $+0.0003$). It is below $r=1$ by only 0.0004, against the 0.01 we required. The gate also shrank after step 200, although it was free to grow: training had little use for the extra passes. Repeating the layers of the control without training is harmful (loss 1.84 at $r=2$ and 4.28 at $r=4$).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/curves.pdf}
+  \caption{Left: the looped runs (dots) follow their plain controls (lines). Right: mean gate; below the dashed line a run carries no information.}
+  \label{fig:curves}
+\end{figure}
 
 \textbf{Final choice.} \TODO{after the test split} If we had to deploy one model, it would be \emph{+ varied wording}: it has the best IFEval score of the trained models and answers instead of copying. It does not meet our criterion, and its cost is 4.1 points on ARC-Easy.
 

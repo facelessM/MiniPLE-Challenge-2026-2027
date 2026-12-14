@@ -193,7 +193,7 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] 1D `e0_sft_s1337` trained and evaluated on dev: both Part A conditions fail on dev (IFEval strict 5.2% against 21.9%; ARC-Easy -2.31 points). The team must decide how to continue before any looped run, because a floor score of 5% leaves little room to measure the loop on IFEval
 - [x] 1D Second plain SFT run with constraint examples in our own words (`e2_constraints_s1337`, Amendment 1 of `experiments/PROPOSAL.md`): **negative**, IFEval dev 6.7%, ARC-Easy -4.04; the model learns our wording and does not transfer it. The control stays `e0_sft_s1337`. SmolTalk's constraint subset is not used: it copies IFEval's wording (TRACKS:63)
 - [x] 1D Interpolation and last plain SFT run (Amendment 2): both fail on dev, so Part A is negative and the control stays `e0_sft_s1337`. Varied wording does transfer (IFEval 9.3%, +4.1 over the control); interpolation recovers ARC-Easy only
-- [ ] 1D Exploratory run on Smol-SmolTalk (`e4_smol_smoltalk_s1337`, Amendment 3), the data its authors recommend for small models; Part A and the control of Part B do not change
+- [x] 1D Exploratory run on Smol-SmolTalk (`e4_smol_smoltalk_s1337`, Amendment 3): negative, IFEval dev 7.8%, ARC-Easy -2.53
 - [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both); run on the base: 21.9% strict in chat format, 11.1% raw. The chat score is inflated by answers that repeat the prompt (140/270), so the pre-registration must fix which base format is compared
 - [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; repeating the IFEval run moves the score by 0.7 points
 - [x] Off-path: `e0_base` ledger row
@@ -213,10 +213,10 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 2.x 20-step smoke run
 
 **Phase 3: Loop pilot**
-- [ ] Control vs loop, 2 seeds each, pilot budget
-- [ ] Gate norm checked
-- [ ] Untrained-loop reference on the control (r = 2, 4)
-- [ ] GO / NO-GO / no-information decision recorded
+- [x] Control vs loop, seed 1337 only: gain 10 (`e1_loop_s1337`) gives no information, gain 100 (`e5_loop_smol_s1337`) is NO-GO; seed 1338 not run, as the rule says
+- [x] Gate norm checked: 0.0089 and 0.0124
+- [x] Untrained-loop reference on the control: dev loss 1.84 at r = 2, 4.28 at r = 4
+- [x] GO / NO-GO / no-information decision recorded (Amendment 4)
 
 **Phase 4: Final runs**
 - [ ] (GO) Looped SFT final runs
