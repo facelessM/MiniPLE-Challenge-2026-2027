@@ -1,6 +1,6 @@
 # Track E pre-registration
 
-**Status: Part A is frozen (13 Dec 2026, launch of `e0_sft_s1337`). Part B is a draft.** The team is asked whether the plan looks fine; we do not wait for
+**Status: Part A is frozen (13 Dec 2026, launch of `e0_sft_s1337`). Part B is frozen (14 Dec 2026, launch of `e1_loop_s1337`).** The team is asked whether the plan looks fine; we do not wait for
 a formal approval from everyone. Items marked **[team]** are proposals that stand as written unless
 someone objects. Part A is frozen by the commit used to launch the control run `e0_sft_s1337`, Part B by
 the commit used for the first looped run. After that, a part changes only with a dated amendment at the
@@ -119,34 +119,45 @@ base answers to them have already been seen.
 
 # Part B: looped SFT against plain SFT
 
-Nothing here affects the control run. It can be settled later, but before the first looped run.
+Frozen on 14 Dec 2026, before any looped result except a 12-step smoke test (`e1_smoke_r4`: memory, speed
+and generation; dev loss after 12 steps was 1.7429 / 1.7428 / 1.7427 at r = 1 / 2 / 4). The control is
+`e0_sft_s1337` and its data, as Amendment 2 decides.
 
 **Hypothesis.** Repeating layers 5-12, with r sampled in 1..4 during SFT, lets the model use extra
 computation and lowers the loss on held-out answers.
 
 **Treatment.** Same data, batch order, budget, optimizer and seed as the control. The only change is the
-loop, with a zero-initialised gate of 640 parameters (146,496,656 in total). The comparison is matched in
-tokens, not in computation; FLOPs are reported next to every result.
+loop, with a zero-initialised gate of 640 parameters (146,496,656 in total): with the gate closed the model is
+the 50B model at every r. At each step r is drawn uniformly from 1..cap, and the cap grows from 1 to 4
+over the first 25% of the steps. Gradients go through all passes. Activation checkpointing saves
+memory and does not change the result. The comparison is matched in tokens, not in computation; FLOPs are reported next to every result.
+The learning rate was tuned for the control only.
 
-**Pilot.** Control and looped model, seeds 1337 and 1338, at the full budget of one epoch. The Part A run
-is the control for seed 1337. If Modal assigns different cards to the runs, we report it.
+**Pilot.** Control and looped model, seeds 1337 and 1338, at the full budget of one epoch, in two stages. The looped
+model is trained first with seed 1337. If it fails the GO rule with M = delta, the outcome is already
+NO-GO, because M cannot be smaller, and the seed-1338 runs are not started. If Modal
+assigns different cards to the runs, we report it.
 
 | Outcome | Rule, on dev assistant loss |
 |---|---|
-| **GO** | loss at r = 2 is lower than the control by more than M = max(gap between the two control seeds, delta), the lower bound of the paired per-conversation bootstrap 95% CI of the gain is above 0, **and** loss at r = 2 is lower than at r = 1 by more than M |
+| **GO** | for each seed: loss at r = 2 is lower than the control by more than M = max(gap between the two control seeds, delta), the lower bound of the paired per-conversation bootstrap 95% CI of the gain is above 0, **and** loss at r = 2 is lower than at r = 1 by more than M |
 | **No information** | the gate did not open; a retry needs a new amendment |
 | **NO-GO** | anything else: we stop, report the negative result and run the fallback |
-
-Values to fix **[team]**:
 
 - delta = 0.01 nats.
 - Gate gain k = 10 (effective gate g = 10 x parameter). With a peak rate of 6e-5 decaying over about
   1,000 steps, a parameter moves by at most about 0.03, which would leave the loop almost switched off.
 - The gate "did not open" if the mean of |g| is below 0.01 at the end.
 
-**Final success, only after GO.** The lower bound of the paired-bootstrap 95% CI of (looped - plain) on
-IFEval test strict is above 0, with per-prompt scores averaged over seeds, and each benchmark stays
-within 2 points of the control.
+**Untrained-loop reference.** The control with its block simply repeated (g = 1, `experiments/untrained_loop.py`) at
+r = 2 and 4, on the same dev loss. It decides nothing.
+
+**Final success, only after GO.** On the **test split of our SFT data** (992 conversations, scored once), the
+assistant loss of the looped model at r = 2 is lower than the control's by more than delta, with the lower
+bound of the paired-bootstrap 95% CI above 0 and losses averaged over seeds, and each benchmark stays within 2
+points of the control. The draft used IFEval here. We changed it before any looped run, because the
+control scores 5% on IFEval dev and a difference could hardly be seen. IFEval is still reported. A model that
+lowers the loss but not IFEval does **not** show that looping helps instruction following.
 
 **Fallback after NO-GO.** Data-quantity curve of plain SFT: 10,000 / 25,000 / all 48,022 conversations,
 same recipe, seed 1337. The last point is the Part A run.
@@ -244,3 +255,12 @@ recipe is tried.
 **Control of Part B.** If this run meets both conditions on dev, it becomes the control and the looped
 model is trained on its data. Otherwise the control stays `e0_sft_s1337` with its data. An interpolated model is
 never the control.
+
+**Outcome, 14 Dec 2026.** *Step 1:* IFEval dev at a = 0.25 / 0.50 / 0.75 is 13.3% / 8.9% / 6.7%, with 56 / 17 / 4
+copied prompts out of 270 (base 21.9%, 139). All three are inside the benchmark limit (ARC-Easy -0.08 / -0.59 / -1.85),
+so the rule takes a = 0.25. It stays below the base. *Step 2:* the hypothesis about wording holds: the model
+follows quotation marks on 20/20 and small letters on 15/20 unseen questions in an IFEval-style wording
+(experiment 2: 11 and 6), and IFEval dev rises to 9.3%, +4.1 points over the control (95% CI +1.1 to +7.0). Both
+conditions still fail: -12.6 points from the base (CI -18.5 to -6.7) and ARC-Easy -4.12. The stopping rule
+applies: **Part A is negative on dev, no other plain SFT recipe is tried, and the control of Part B is
+`e0_sft_s1337`.** Both conditions fail, so this run is not interpolated.

@@ -192,7 +192,7 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [ ] 1C Pre-registration shared with the team for comments (`experiments/PROPOSAL.md`, human-evaluation prompts in `sft/prompts/human_eval.jsonl`); no formal approval needed (decision of 13 Dec 2026), frozen when the control is launched
 - [x] 1D `e0_sft_s1337` trained and evaluated on dev: both Part A conditions fail on dev (IFEval strict 5.2% against 21.9%; ARC-Easy -2.31 points). The team must decide how to continue before any looped run, because a floor score of 5% leaves little room to measure the loop on IFEval
 - [x] 1D Second plain SFT run with constraint examples in our own words (`e2_constraints_s1337`, Amendment 1 of `experiments/PROPOSAL.md`): **negative**, IFEval dev 6.7%, ARC-Easy -4.04; the model learns our wording and does not transfer it. The control stays `e0_sft_s1337`. SmolTalk's constraint subset is not used: it copies IFEval's wording (TRACKS:63)
-- [ ] 1D Interpolation of base and control, then the last plain SFT run `e3_constraints_s1337` (Amendment 2). If it fails on dev, Part A is negative and the looped model starts from the control's data
+- [x] 1D Interpolation and last plain SFT run (Amendment 2): both fail on dev, so Part A is negative and the control stays `e0_sft_s1337`. Varied wording does transfer (IFEval 9.3%, +4.1 over the control); interpolation recovers ARC-Easy only
 - [x] Off-path: raw-prompt code option written (`sft.ifeval --prompt-format raw`; base eval script scores both); run on the base: 21.9% strict in chat format, 11.1% raw. The chat score is inflated by answers that repeat the prompt (140/270), so the pre-registration must fix which base format is compared
 - [x] Off-path: base evaluation, chat template and raw prompt, time measured (0.49 GPU-hours on an A10). The strict `cached == uncached` test does not pass: answers differ after near-ties, which we read as BF16 rounding; repeating the IFEval run moves the score by 0.7 points
 - [x] Off-path: `e0_base` ledger row
@@ -203,7 +203,7 @@ Update by hand; tick only what is actually done and, for runs, recorded in the l
 - [x] Off-path: cached vs uncached check run on the GPU for the base model: not identical (13/32), differences only at near-ties. Scoring the base twice moves IFEval dev strict from 21.9% to 21.1%, so the pre-registration replaces the identity requirement with this measured noise
 
 **Phase 2: Looped model (code)**
-- [ ] 2.1 `loop_model.py` written (gate gain decided)
+- [x] 2.1 `loop_model.py` written by Cihan on branch `loop-sft`, gain 10; GPU smoke test passed (`e1_smoke_r4`)
 - [ ] 2.2 Test: gate = 0 equals base for any r
 - [ ] 2.2 Tests: gradients at g ≠ 0, causality, parameter count, separate r RNG
 - [ ] 2.3 `sft/train.py --loop` (strict=False check, r distribution, curriculum, gate-norm logging)
