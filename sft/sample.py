@@ -28,11 +28,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
     parser.add_argument("--max-new-tokens", type=int, default=512)
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer, _ = load_fixed_nanochat_tokenizer(args.tokenizer_dir)
-    generator = ChatGenerator(load_for_generation(args.checkpoint, device), tokenizer,
+    generator = ChatGenerator(load_for_generation(args.checkpoint, device, args.recurrence), tokenizer,
                               args.max_new_tokens)
     prompts = [json.loads(line) for line in args.prompts.read_text().splitlines() if line.strip()]
     args.out.parent.mkdir(parents=True, exist_ok=True)

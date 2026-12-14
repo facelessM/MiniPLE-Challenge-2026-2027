@@ -37,7 +37,7 @@ PROMPT_FORMATS = {
 
 
 def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: int,
-                        prompt_format: str = "chat"):
+                        prompt_format: str = "chat", recurrence: int | None = None):
     """An lm-eval model object that only supports generation."""
     if prompt_format not in PROMPT_FORMATS:
         raise ValueError(f"unknown prompt format {prompt_format!r}")
@@ -48,8 +48,8 @@ def build_harness_model(checkpoint: Path, tokenizer_dir: Path, max_new_tokens: i
             super().__init__()
             device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
             tokenizer, _ = load_fixed_nanochat_tokenizer(tokenizer_dir)
-            self.generator = ChatGenerator(load_for_generation(checkpoint, device), tokenizer,
-                                           max_new_tokens)
+            self.generator = ChatGenerator(load_for_generation(checkpoint, device, recurrence),
+                                           tokenizer, max_new_tokens)
             self.stats = {"answers": 0, "stopped": 0, "answer_tokens": 0}
 
         def generate_until(self, requests, disable_tqdm: bool = False):
@@ -121,6 +121,7 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     parser.add_argument("--split", choices=("dev", "test"), required=True,
                         help="Frozen half of IFEval to score; test is scored once, at the end")
     parser.add_argument("--split-file", type=Path, default=Path("sft/ifeval_split.json"))
@@ -140,7 +141,7 @@ def main():
     if args.limit is not None:
         indices, keys = indices[:args.limit], keys[:args.limit]
     model = build_harness_model(args.checkpoint, args.tokenizer_dir, args.max_new_tokens,
-                                args.prompt_format)
+                                args.prompt_format, args.recurrence)
     results, samples = run_ifeval(model, revision, indices=indices)
     if sorted(s["key"] for s in samples) != sorted(keys):
         raise SystemExit("Scored prompts differ from the frozen split; the dataset revision may not match")

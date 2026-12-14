@@ -87,6 +87,7 @@ def main():
     parser.add_argument("--prompt-format", choices=("chat", "raw"), default="chat",
                         help="raw: plain text after <|bos|>, as sft.ifeval --prompt-format raw")
     parser.add_argument("--max-new-tokens", type=int, default=512)
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
     args = parser.parse_args()
     if not (torch.cuda.is_available() and FLASH_ATTN_AVAILABLE):
@@ -94,7 +95,7 @@ def main():
 
     device = torch.device("cuda:0")
     tokenizer, _ = load_fixed_nanochat_tokenizer(args.tokenizer_dir)
-    model = load_for_generation(args.checkpoint, device)
+    model = load_for_generation(args.checkpoint, device, args.recurrence)
     cached = ChatGenerator(model, tokenizer, args.max_new_tokens, use_cache=True)
     plain = ChatGenerator(model, tokenizer, args.max_new_tokens, use_cache=False)
     prompts = load_prompts(args.prompts, args.ifeval_dev, args.split_file)

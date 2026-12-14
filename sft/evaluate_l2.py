@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import evaluate_loss
-from model import MiniPLE, MiniPLEConfig
+from sft.loop_model import build_model
 from train import MemmapTokenLoader, choose_device, choose_dtype, evaluate, sha256_file
 
 
@@ -56,6 +56,7 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=20)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--dtype", choices=["auto", "bf16", "fp16", "fp32"], default="auto")
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     args = parser.parse_args(argv)
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
@@ -69,14 +70,12 @@ def main(argv=None):
     torch.set_float32_matmul_precision("high")
     # Only load instructor or self-produced checkpoints: they are pickles.
     state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
+    model = build_model(state, attn="flash" if device.type == "cuda" else "sdpa",
+                        recurrence=args.recurrence)
+    cfg = model.cfg
     if cfg.vocab_size != 32768 or cfg.max_seq_len != seq_len:
         raise ValueError("Course scoring requires vocabulary 32768 and context 2048")
-    cfg.attn_backend = "flash" if device.type == "cuda" else "sdpa"
     cfg.loss_backend = "liger" if device.type == "cuda" else "chunked"
-    cfg.gradient_checkpointing = False
-    model = MiniPLE(cfg)
-    model.load_state_dict(state["model"], strict=True)
     origin = lineage(state)
     del state
     model.to(device).eval()
@@ -93,7 +92,7 @@ def main(argv=None):
         "validation_sha256": val_sha, "tokenizer_sha256": evaluate_loss.TOKENIZER_SHA256,
         "batch_size": batch_size, "device": str(device), "dtype": str(dtype),
         "torch_version": torch.__version__, "attention_backend": cfg.attn_backend,
-        "loss_backend": cfg.loss_backend,
+        "loss_backend": cfg.loss_backend, "recurrence": getattr(model, "recurrence", None),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n")
