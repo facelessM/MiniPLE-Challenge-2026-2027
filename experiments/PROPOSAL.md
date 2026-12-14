@@ -264,3 +264,56 @@ follows quotation marks on 20/20 and small letters on 15/20 unseen questions in 
 conditions still fail: -12.6 points from the base (CI -18.5 to -6.7) and ARC-Easy -4.12. The stopping rule
 applies: **Part A is negative on dev, no other plain SFT recipe is tried, and the control of Part B is
 `e0_sft_s1337`.** Both conditions fail, so this run is not interpolated.
+
+## Amendment 3, 14 Dec 2026: a declared exception to the stopping rule
+
+Amendment 2 says that no other plain SFT recipe is tried. **We break that rule once, knowingly, and say so
+in the report.** Part A stays negative on dev whatever this run gives, and the control of Part B does not change.
+
+**Why.** Looking for the cause of the negative result we found a mistake in our choice of data, not a new idea
+from the dev scores. The authors of SmolTalk made a separate subset, Smol-SmolTalk, for models under 1B parameters, and
+`docs/READING.md` names it as a candidate. We had used the general version, which they tuned at 1.7B.
+
+**What the diagnosis also showed.** The base's IFEval score is even less informative than written in Amendment 2. Counting
+answers that contain at least half of the prompt's 8-word sequences anywhere, and not only at the start, 51 of the
+base's 59 correct dev answers repeat the prompt. On the 60 prompts that the base does not repeat, base / control /
+`e3_constraints_s1337` get 8 / 5 / 6 right: no measurable difference.
+
+**What changes, in run `e4_smol_smoltalk_s1337`.** Only the training data: recipe `sft/recipes/e4_smol_smoltalk.json`, Smol-SmolTalk
+at `f73fe857` without `smol-contraints` (82% of it shares 8 words with IFEval) and without `longalign`
+(documents beyond our context). The other sources keep their proportions. 77,966 train conversations, 53,189,379
+assistant tokens (control: 54,323,681). No constraints of our own are added. The data differ from the control less than
+the name suggests: most loss tokens still come from Smol-Magpie-Ultra, in a shorter version (median answer 314 tokens against 383
+overall in the control's data).
+
+**Leakage.** IFEval is checked with 8-word sequences instead of 13. New checks reject conversations that contain a question of our
+four benchmarks, or a user turn of the control's dev and test conversations (`sft/leakage.py`). The control's data
+had no benchmark check: the same filter would remove 321 of its 48,022 conversations, and the matches we read were
+common phrases, not benchmark questions.
+
+**Criteria on dev, for this run only.** (1) The two conditions of Part A against the base. (2) IFEval strict higher than the control's,
+lower bound of the paired 95% CI above 0. Copied prompts are reported. If only the benchmark limit fails, the interpolation
+rule of Part A applies. The result is labelled exploratory. After it, plain SFT recipes are closed.
+
+## Amendment 4, 14 Dec 2026: a looped run whose gate can open
+
+**Decided while `e1_loop_s1337` was still running**, from its log at step 600 of 1,018: the mean effective gate is 0.008,
+its growth is slowing down with the learning rate, and the dev loss is the same at r = 1, 2 and 4 (1.3973 / 1.3972 / 1.3971) and
+in the control (1.3974). If it ends below 0.01 the outcome is "no information" by the rules of Part B: the extra passes
+were never really used. That run is finished, evaluated and reported as planned.
+
+**What changes, in run `e5_loop_smol_s1337`.** (1) The gate gain is larger. (2) The data are those of
+`e4_smol_smoltalk_s1337`, which is the control: same data, order, seed, schedule and optimizer, so the loop is the only difference
+between the two. Everything else is as in Part B.
+
+**Choice of the gain, rule written before the tests.** Two tests of 150 steps, gain 100 and gain 300 (`e5_gate_g100`,
+`e5_gate_g300`). We take the gain with the lower dev loss at r = 2; if they are within 0.002, the smaller gain.
+If a test gives a non-finite loss or a dev loss at r = 1 more than 0.02 above the other's, it is discarded. This gives the looped arm two
+settings tried, against four learning rates for the plain arm.
+
+**Reading the result.** Same rule as Part B at r = 2 with M = delta = 0.01: better than the control, better than r = 1, lower
+bound of the paired CI above 0, mean gate at least 0.01. The deadline is today, so there is one seed: the result is
+**preliminary**, whatever it is, and the seed-1338 runs, the final success test and the data-quantity fallback are not run.
+
+**Hardware.** The tests and this run use a faster card (Modal A100-40GB) to finish in time, while the control uses an A10. Speeds
+are not compared.

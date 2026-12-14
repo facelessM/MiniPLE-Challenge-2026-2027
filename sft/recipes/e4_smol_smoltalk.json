@@ -1,0 +1,30 @@
+{
+  "name": "e4_smol_smoltalk",
+  "description": "Plain SFT data from Smol-SmolTalk, the SmolTalk subset its authors made for models under 1B parameters. Sources keep their proportions (all scaled by the same factor, set so that the train split has about the control's number of assistant tokens). Left out: smol-contraints, which repeats IFEval's wording, and longalign, which targets contexts beyond 2,048 tokens.",
+  "dataset": "HuggingFaceTB/smol-smoltalk",
+  "revision": "f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc",
+  "subset_column": "source",
+  "subsets": {
+    "smol-magpie-ultra-short": 51459,
+    "self-oss-instruct": 9133,
+    "openhermes-50k": 9023,
+    "smollm-rewrite-30k": 5065,
+    "smol-summarize-20k": 3662,
+    "smol-summarize-5k": 902,
+    "explore-instruct-rewrite": 573,
+    "everyday-conversations": 428
+  },
+  "dev_fraction": 0.02,
+  "test_fraction": 0.02,
+  "max_tokens": 2048,
+  "seed": 1337,
+  "leak_check": {
+    "dataset": "google/IFEval",
+    "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+    "ngram_words": 8
+  },
+  "benchmark_check": {
+    "ngram_words": 8
+  },
+  "held_out_data": "data/sft/e0_smoltalk"
+}

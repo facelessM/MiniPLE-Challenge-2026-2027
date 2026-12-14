@@ -10,6 +10,9 @@ Every decision is deterministic and recorded in manifest.json:
 * any conversation whose user turns share a 13-word sequence with an IFEval
   prompt is dropped, because IFEval (its dev and test halves) is our
   instruction-following evaluation;
+* a recipe can also reject conversations that contain our multiple-choice
+  benchmark questions or the dev/test conversations of another dataset
+  (sft/leakage.py);
 * train, dev and test are split by a hash of the conversation, before
   tokenization, so the same conversation can never appear in two splits: dev
   takes the first dev_fraction of the hash range, test the next test_fraction
@@ -31,6 +34,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sft.chat import ChatTokens, InvalidConversation, normalize_messages, render_conversation
 from sft.data import write_split
+from sft.leakage import build_filter
 from tokenizer_utils import load_fixed_nanochat_tokenizer
 
 WORD = re.compile(r"[a-z0-9]+")
@@ -60,12 +64,13 @@ def sample_rank(key: str, seed: int) -> str:
     return hashlib.sha256(f"{seed}:{key}".encode()).hexdigest()
 
 
-def select_conversations(subsets, recipe, tokenizer, leak_prompts):
+def select_conversations(subsets, recipe, tokenizer, leak_prompts, leak_filter=None):
     """Apply the recipe to raw rows.
 
     subsets maps a subset name to an iterable of raw message lists, in the
     recipe's order. Returns (splits, index_rows, stats), where splits maps
-    "train", "dev" and "test" to lists of (ids, mask).
+    "train", "dev" and "test" to lists of (ids, mask). leak_filter, if given,
+    returns a reason to reject a conversation or None.
     """
     tokens = ChatTokens.from_tokenizer(tokenizer)
     n = recipe["leak_check"]["ngram_words"]
@@ -103,6 +108,10 @@ def select_conversations(subsets, recipe, tokenizer, leak_prompts):
                 counts["duplicate"] += 1
                 continue
             seen.add(key)
+            reason = leak_filter(turns) if leak_filter else None
+            if reason is not None:
+                counts[reason] += 1
+                continue
             ids, mask = render_conversation(turns, tokenizer, tokens)
             if len(ids) > recipe["max_tokens"]:
                 counts["longer than context"] += 1
@@ -166,12 +175,21 @@ def main():
 
     started = time.time()
     leak_prompts = load_dataset(leak["dataset"], split="train", revision=leak_revision)["prompt"]
-    subsets = {
-        name: (row["messages"] for row in load_dataset(recipe["dataset"], name, split="train",
-                                                        revision=revision))
-        for name in recipe["subsets"]
-    }
-    splits, index, stats = select_conversations(subsets, recipe, tokenizer, leak_prompts)
+    if "subset_column" in recipe:  # one table with a column that names the subset
+        table = load_dataset(recipe["dataset"], split="train", revision=revision)
+        rows_of = {name: [] for name in recipe["subsets"]}
+        for i, name in enumerate(table[recipe["subset_column"]]):
+            if name in rows_of:
+                rows_of[name].append(i)
+        subsets = {name: (row["messages"] for row in table.select(rows)) for name, rows in rows_of.items()}
+    else:
+        subsets = {
+            name: (row["messages"] for row in load_dataset(recipe["dataset"], name, split="train",
+                                                            revision=revision))
+            for name in recipe["subsets"]
+        }
+    splits, index, stats = select_conversations(subsets, recipe, tokenizer, leak_prompts,
+                                                build_filter(recipe, tokenizer))
     names = ["train", "dev"] + (["test"] if recipe.get("test_fraction", 0.0) > 0 else [])
     empty = [name for name in names if not splits[name]]
     if empty:
