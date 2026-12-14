@@ -22,9 +22,10 @@ credits are yours only, so each person does steps 1, 2 and 4 once.
 4. SFT data, once (CPU)
      python -m modal run cloud_setup/setup_modal.py --gpu none --cmd "python -m sft.prepare --recipe sft/recipes/e0_smoltalk.json"
 
-5. GPU jobs. With --detach they go on after you close the computer; wait until the training
-   log appears before you do.
-     python -m modal run --detach cloud_setup/setup_modal.py --cmd "RUN=runs/e0_pilot bash experiments/e0_plain_sft.sh --max-steps 20 --save-every 10 --resume"
+5. GPU jobs. With --detach and --background the command returns at once and the job goes on
+   even if you turn the computer off. --detach alone is not enough: a normal shutdown cancels
+   the job. Follow it with "modal app logs" (step 6).
+     python -m modal run --detach cloud_setup/setup_modal.py --background --cmd "RUN=runs/e0_pilot bash experiments/e0_plain_sft.sh --max-steps 20 --save-every 10 --resume"
 
    --gpu        A10 (default), L4, A100, ... See https://modal.com/pricing
    --max-hours  time limit, default 6, at most 24. The job is killed when it expires; run the
@@ -153,13 +154,20 @@ def on_gpu(cmd: str) -> None:
 
 
 @app.local_entrypoint()
-def main(cmd: str = GPU_CHECK, gpu: str = "A10", max_hours: float = 6.0) -> None:
+def main(cmd: str = GPU_CHECK, gpu: str = "A10", max_hours: float = 6.0,
+         background: bool = False) -> None:
     if not 0 < max_hours <= 24:
         raise SystemExit("--max-hours must be above 0 and at most 24 (Modal's limit).")
     timeout = int(max_hours * 3600)
     if gpu.lower() == "none":
-        on_cpu.with_options(timeout=timeout).remote(cmd)
+        function = on_cpu.with_options(timeout=timeout)
     elif gpu.upper() in GPUS:
-        on_gpu.with_options(gpu=gpu.upper(), timeout=timeout).remote(cmd)
+        function = on_gpu.with_options(gpu=gpu.upper(), timeout=timeout)
     else:
         raise SystemExit(f"Unsupported GPU: {gpu}. Use 'none' or one of: {', '.join(GPUS)}.")
+    if background:
+        # remote() waits on this computer, and shutting it down cancels the job even with
+        # --detach. spawn() leaves nothing waiting here.
+        print(f"Started {function.spawn(cmd).object_id}; this computer can be turned off.")
+    else:
+        function.remote(cmd)
