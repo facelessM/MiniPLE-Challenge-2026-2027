@@ -109,6 +109,15 @@ class OnePairTest(unittest.TestCase):
             self.assertEqual((constraints, chosen, broken), ([], PLAIN, None))
             self.assertNotEqual(rejected, PLAIN)
 
+    def test_near_misses_are_partial_edits_that_fail_the_check(self):
+        for kind in mp.NEAR_MISS_KINDS:
+            constraints, chosen, rejected, _ = self.check({"shape": "edit", "kind": kind, "near": True})
+            (name, values), = constraints
+            self.assertNotEqual(rejected, PLAIN)
+            self.assertFalse(satisfied(name, values, rejected))
+        _, chosen, rejected, _ = self.check({"shape": "edit", "kind": "quotes", "near": True})
+        self.assertTrue(rejected.startswith('"') and not rejected.endswith('"'))
+
     def test_double_pairs_break_exactly_one_constraint(self):
         for broken_part in ("edit", "constraint"):
             plan = {"shape": "double", "kind": "include", "edit": "lowercase", "break": broken_part}
@@ -147,6 +156,8 @@ class PairSetTest(unittest.TestCase):
         self.assertGreaterEqual(summary["symmetric_share_of_edit_pairs"], 0.25)
         self.assertLessEqual(summary["symmetric_share_of_edit_pairs"], 0.5)
         self.assertLess(abs(summary["chosen_longer_share"] - 0.5), 0.02)
+        near = [p for p in self.pairs if p["near_miss"]]
+        self.assertTrue(near and all(p["kind"] in mp.NEAR_MISS_KINDS and p["shape"] == "edit" for p in near))
 
     def test_same_seed_same_pairs(self):
         again, _, _ = build(800)
@@ -201,3 +212,14 @@ class DiagnoseTest(unittest.TestCase):
         # sample 1 asked for lowercase; sample 3 did not, and is all lowercase; sample 2 is in capitals
         self.assertEqual(report["unrequested_formats"]["lowercase"], 1)
         self.assertEqual(report["unrequested_formats"]["capitals"], 1)
+
+
+class AttemptTest(unittest.TestCase):
+    def test_attempts(self):
+        from sft.ifeval_diagnose import attempted
+        self.assertTrue(attempted("startend:quotation", {}, '"An open quote that never closes.'))
+        self.assertFalse(attempted("punctuation:no_comma", {}, "a, b, c, d"))
+        self.assertTrue(attempted("change_case:english_lowercase", {}, "all lowercase except I."))
+        self.assertFalse(attempted("change_case:english_lowercase", {}, "Normal Text With Many Capitals Here."))
+        self.assertTrue(attempted("startend:end_checker", {"end_phrase": "Any questions?"}, "x Any questions? y"))
+        self.assertIsNone(attempted("detectable_format:title", {}, "<<t>>"))

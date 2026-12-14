@@ -8,6 +8,11 @@ SmolTalk answer and a copy changed in one way:
 * edit pairs: the copy is edited (small letters, capitals, no commas, a closing
   line, quotation marks, a P.S., highlighted words) and the request asks for
   that edit, so the edited answer is preferred;
+* near misses: for quotation marks, small letters and capitals, half of the
+  edit pairs set the edited answer against one that is edited only in part
+  (opening quotation mark only, a few capitals left, the last paragraph not in
+  capitals). On IFEval dev this is how experiment 3 fails these kinds: it
+  opens the quotation mark in 25 of 26 answers and closes it in 6;
 * symmetric pairs: the same edits, with no constraint in the request, so the
   original is preferred and "always edit" is not a solution;
 * deletion pairs: the copy lacks a sentence, a bullet or a paragraph break, and
@@ -59,6 +64,7 @@ KINDS = EDIT_KINDS + DELETION_KINDS
 COMBINABLE_EDITS = ("lowercase", "uppercase", "no_commas", "closing", "quotes", "postscript")
 DOUBLE_KINDS = tuple(k for k in DELETION_KINDS if k != "bullets")  # an edit can hide a bullet marker
 SHORTER_PREFERRED = ("avoid", "max_words", "max_sentences", "paragraphs")
+NEAR_MISS_KINDS = ("quotes", "lowercase", "uppercase")
 SENTENCE_END = re.compile(r"[.!?]+[\"')*]*(?=\s|$)")
 IFEVAL_BULLET = re.compile(r"^\s*\*[^\*].*$|^\s*-.*$", re.M)
 MAX_ANSWER_TOKENS = 1024
@@ -244,6 +250,26 @@ def deletion_pair(kind: str, question: str, answer: str, rng: random.Random, pre
     raise ValueError(kind)
 
 
+def near_miss(kind: str, original: str, edited: str) -> str | None:
+    """The edit done in part: what experiment 3 writes when it tries and fails."""
+    if kind == "quotes":
+        return '"' + original.strip()
+    parts = paragraphs(edited)
+    if kind == "lowercase":
+        near = "\n\n".join(p[:1].upper() + p[1:] for p in parts)
+    elif kind == "uppercase":
+        originals = paragraphs(original)
+        if len(parts) >= 2 and len(originals) == len(parts):
+            near = "\n\n".join(parts[:-1] + [originals[-1]])
+        else:
+            words = original.split(" ")
+            half = len(words) // 2
+            near = " ".join([w.upper() for w in words[:half]] + words[half:])
+    else:
+        raise ValueError(kind)
+    return near if near not in (original, edited) else None
+
+
 def apply_edit(kind: str, text: str, values: dict) -> str | None:
     """The same edit on another answer (for double pairs)."""
     if "```" in text:
@@ -294,6 +320,9 @@ def build_pair(plan: dict, question: str, answer: str, rng: random.Random):
             values = {"ps": text[len(answer.rstrip()):].strip()}
         if shape == "symmetric":
             return [], answer, text, None
+        if plan.get("near"):
+            near = near_miss(kind, answer, text)
+            return None if near is None else ([(kind, values)], text, near, kind)
         return [(kind, values)], text, answer, kind
     if shape == "deletion":
         made = deletion_pair(kind, question, answer, rng, plan.get("prefer_longer"))
@@ -370,7 +399,11 @@ class Planner:
                 # Extra symmetric pairs only when the other levers are not keeping up.
                 behind = self.longer - self.shorter > 0.02 * (self.longer + self.shorter) + 5
                 symmetric = need_symmetric or (room_symmetric and behind)
-                yield {"shape": "symmetric" if symmetric else "edit", "kind": kind}
+                if symmetric:
+                    yield {"shape": "symmetric", "kind": kind}
+                else:
+                    yield {"shape": "edit", "kind": kind,
+                           "near": kind in NEAR_MISS_KINDS and self.rng.random() < 0.5}
             else:
                 yield {"shape": "deletion", "kind": kind, "prefer_longer": self.want_longer()}
 
@@ -427,6 +460,7 @@ def make_pairs(conversations, total: int, rng: random.Random, tokenizer, tokens:
                 break
             planner.record(plan, answer_tokens[0], answer_tokens[1])
             pairs.append({"key": key, "shape": plan["shape"], "kind": plan["kind"],
+                          "near_miss": bool(plan.get("near")),
                           "constraints": [[k, {n: v for n, v in values.items()}] for k, values in constraints],
                           "broken": broken, "prompt": prompt, "chosen": chosen, "rejected": rejected,
                           "chosen_tokens": answer_tokens[0], "rejected_tokens": answer_tokens[1]})
@@ -446,6 +480,7 @@ def summary(pairs: list[dict]) -> dict:
         "shapes": dict(sorted(shapes.items())),
         "kinds": dict(sorted(kinds.items())),
         "symmetric_share_of_edit_pairs": shapes["symmetric"] / edits if edits else 0.0,
+        "near_misses": sum(p.get("near_miss", False) for p in pairs),
         "chosen_longer_share": longer / (longer + shorter) if longer + shorter else 0.5,
         "mean_chosen_tokens": sum(p["chosen_tokens"] for p in pairs) / max(1, len(pairs)),
         "mean_rejected_tokens": sum(p["rejected_tokens"] for p in pairs) / max(1, len(pairs)),

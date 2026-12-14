@@ -363,10 +363,11 @@ teach the model to read it, and raise IFEval over `e3_constraints_s1337`.
   pairs (the original against the same answer with sentences, a bullet or a paragraph break removed, the one that
   satisfies the constraint preferred). Between 25% and 50% of the edit pairs of each kind are symmetric (no
   constraint, original preferred); 25% of all pairs carry two constraints and the other answer breaks exactly
-  one. Where a pair can go either way, the choice keeps the preferred answer the longer one in 50% ± 2 points of
+  one. For quotation marks, lowercase and capitals, half of the edit pairs use a near miss (the edit done in part)
+  as the other answer. Where a pair can go either way, the choice keeps the preferred answer the longer one in 50% ± 2 points of
   the pairs. Sentence-based deletions use answers without markdown or code. Count constraints need a 10% margin on both sides. Wordings from
   `sft/constraint_wordings.py`, the same 5-word and 8-word IFEval filters as `e3`. The mixture is fixed here and
-  is not changed after the diagnosis of the dev outputs. `sft.make_pairs` stops if a quota or the length
+  is not changed further: the diagnosis of the dev outputs (PART_C.md, 2.5) led only to the near misses. `sft.make_pairs` stops if a quota or the length
   balance is missed; its manifest is recorded in the ledger before this amendment is frozen.
 - Loss: DPO-Positive, β = 0.1, λ = 50, summed log-probabilities of assistant tokens and `<|assistant_end|>`.
 - Optimizer: MuonAdamW, peak AdamW 6e-6 / Muon 8e-6, 10% warmup then linear decay to 0, 64 pairs per step,
@@ -382,8 +383,8 @@ points of the base. If none is, the Part A rule is applied to C instead, (1 - a)
 1. Main: IFEval dev strict (prompt level) of C is higher than `e3`'s, lower bound of the paired 95% CI above 0.
 2. Retention: some θ(a) keeps all four benchmarks within 2 points of the base.
 3. No shortcut: preference accuracy on the symmetric dev pairs is at least 90%, and the number of IFEval dev
-   answers in lowercase, capitals, quotation marks or with a P.S. that the prompt did not ask for is not higher
-   than `e3`'s by more than 5.
+   answers in lowercase, capitals, quotation marks or with a P.S. that the prompt did not ask for is at most 15
+   (`e3`: 10, by `sft/ifeval_diagnose.py`).
 
 **No information.** If preference accuracy on the non-symmetric dev pairs is below 75% at the end, the run did
 not learn its data and says nothing about the hypothesis. One rerun at three times both learning rates is then

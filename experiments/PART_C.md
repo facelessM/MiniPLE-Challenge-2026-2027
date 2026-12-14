@@ -52,26 +52,56 @@ although its gain allowed it to grow. McLeish et al. retrofit recurrence with a 
 a curriculum over the number of recurrences, and math data, where extra passes raise accuracy. Our
 failures are about reading the request, not about depth.
 
-**2.5 What the dev outputs add.** From the IFEval dev summaries of the base, the control and `e3`:
+**2.5 What the dev outputs add.** From the IFEval dev outputs of the base, the control and `e3`
+(`sft/ifeval_diagnose.py`; summaries and per-prompt samples):
 
 | | Base | Control | `e3` |
 |---|---:|---:|---:|
 | Prompt level, strict / loose | 21.9 / 22.6 | 5.2 / 8.5 | 9.3 / 13.3 |
 | Instruction level, strict / loose | 32.6 / 34.3 | 14.5 / 20.3 | 19.6 / 23.9 |
-| Answers that end by themselves | 33 of 270 | 187 | 203 |
-| Mean answer length (tokens) | 1,140 | 584 | 556 |
+| Answers that run to the 1,280-token limit | 234 | 83 | 67 |
+| Correct prompts: at the limit / ended | 51 / 8 | 5 / 9 | 6 / 19 |
+| Answers in a format nobody asked for | 7 | 0 | 10 |
 
-- The loose score removes a first line, a last line or markdown asterisks before checking. It adds 11 prompts
-  for `e3` and 9 for the control, but only 2 for the base. For 11 of `e3`'s prompts the answer was right except
-  for one extra line or for markdown; the per-prompt samples will show which. Our edit pairs (quotation marks,
-  closing line, P.S.) prefer answers that start and end exactly as asked.
-- A quarter of `e3`'s answers (67) never end and run to the 1,280-token limit. They hold more than half of
-  its generated tokens and are unlikely to pass a length or ending check. Part C does not target this directly, so the
-  number of answers that end is reported as a side effect, not used to decide.
-- The base ends only 33 answers; its score comes from repeating the prompt, not from formatting.
+How `e3` handles the covered kinds that the tool can measure (followed / tried / instructions):
 
-These numbers confirm the design and change nothing in it. The per-type breakdown needs the per-prompt
-samples (`ifeval_dev_samples.jsonl`); `sft/ifeval_diagnose.py` produces it once they are available.
+| Kind | Followed | Tried | Total |
+|---|---:|---:|---:|
+| Quotation marks | 6 | 25 | 26 |
+| Lowercase | 8 | 12 | 22 |
+| Capitals | 4 | 6 | 14 |
+| Avoid words | 10 | 23 | 32 |
+| Include words | 5 | 13 | 23 |
+| No commas | 3 | 4 | 31 |
+| Highlights | 1 | 2 | 17 |
+| Bullets (`*` or `-`) | 0 | 3 | 18 |
+| End phrase | 0 | 2 | 15 |
+| P.S. | 2 | 2 | 9 |
+| Paragraphs (`***`) | 0 | 1 | 13 |
+
+"Tried" means the answer shows the start of the behaviour: an opening quotation mark, at most 3 capitals, the
+end phrase or the marker anywhere, a bullet line, an asterisk, at most 2 commas.
+
+Four findings, and what each changes:
+
+- **Two ways of failing.** For no commas, highlights, bullets, the end phrase, the P.S. and paragraphs, `e3`
+  almost never even tries (14 of 103 instructions), although it writes bullets and asterisks in other answers.
+  It does not connect the request to its output. For quotation marks and letter case it tries and stops
+  half way: it opens the quotation mark in 25 of 26 answers and closes it in 6. The edit pairs address the
+  first kind of failure. For the second, half of the edit pairs of these three kinds now use a **near miss** as the
+  other answer: the opening quotation mark only, a few capitals left, the last paragraph not in capitals.
+  This is the one change made after looking at the dev outputs, before Amendment 6 is frozen.
+- **Answers that run on.** A quarter of `e3`'s answers (67) never end; their last 200 words are almost all
+  repeats. But they are correct as often as the others (6 of 67 against 19 of 203), so stopping alone would
+  not raise the score. No pairs target it; the count is reported as a side effect.
+- **Copying.** The base's covered points come mostly from repeating the request: it "includes" the keywords in
+  21 of 23 prompts, and its P.S., end phrase and `***` come from the request text. 51 of its 59 correct answers
+  repeat the prompt.
+- **Shortcuts already exist.** `e3` writes 7 answers in capitals and 2 in lowercase that nobody asked for (the
+  control: none). This is the "always apply the format" shortcut, and the reason for symmetric pairs.
+  Criterion 3 compares against these 10.
+
+The loose score (first or last line, or markdown asterisks removed) adds 11 prompts for `e3` and 2 for the base.
 
 ## 3. The idea
 
@@ -103,8 +133,10 @@ request's wording. The
 other 122 (title, JSON, placeholders, two responses, repeat the prompt, language and others) get no pairs, so
 the change on them measures transfer.
 
-Four rules guard against shortcuts and ambiguous pairs:
+Five rules guard against shortcuts and ambiguous pairs:
 
+- **Near misses.** For quotation marks, lowercase and capitals, half of the edit pairs set the edited answer
+  against one edited only in part, the way `e3` fails (2.5).
 - **Symmetric pairs.** For at least a quarter, and at most half, of the edit pairs of each kind the request
   has no constraint, and the original is preferred over the edited answer. Where between the two depends on
   the length balance below. Without them the cheapest solution is "always write in lowercase" or
@@ -130,7 +162,7 @@ Four rules guard against shortcuts and ambiguous pairs:
 | Constraint wording | `sft/constraint_wordings.py`, new random draws | The patterns `e3` learned, so the pairs teach obeying, not new phrasing. No sentence shares 5 words with an IFEval prompt, and user turns sharing 8 words with IFEval are dropped, as in `e3`. |
 | Start and reference | `e3_constraints_s1337` | Best IFEval of the trained models, and it already knows our wordings. `e4` forgets less on L2 but its IFEval is lower and its ARC-Easy also fails. The control never saw a constraint. |
 | Size | 16,000 train pairs, one epoch; 600 dev pairs from the dev split | About 1,000 pairs per kind; about 15 minutes on an A10. |
-| Mixture | Kinds drawn uniformly | Uniform avoids weighting by IFEval's own frequencies. Frozen now: the diagnosis of the dev outputs will be reported, not used to retune it. |
+| Mixture | Kinds drawn uniformly | Uniform avoids weighting by IFEval's own frequencies. The diagnosis of the dev outputs changed only the choice of the other answer for three kinds (near misses), not the mixture. |
 | Turns | Single turn: the first user turn and its answer | IFEval prompts are single turns. Answers over 1,024 tokens are skipped to bound the cost. |
 | Optimizer | MuonAdamW as in SFT, peak AdamW 6e-6 / Muon 8e-6 (one tenth of SFT), 10% warmup, linear decay | Preference tuning runs well below SFT rates; SmolLM2 used 1e-6 for the DPO stage of its instruct models. No sweep. If the run does not learn the dev pairs (Amendment 6, "no information"), one rerun at three times the rate is allowed, decided now. |
 | Batch | 64 pairs per step, about 250 steps | Close to the tokens per step of SFT. |
@@ -181,9 +213,8 @@ preliminary.
 
 **Order of work.**
 
-1. Diagnosis on the existing dev outputs (no GPU): instruction-level accuracy by type and the main failure for
-   each type (answer did not end, wrong length, format missing) for the base, the control and `e3`. Reported
-   only (`sft/ifeval_diagnose.py`).
+1. Diagnosis of the existing dev outputs (done, section 2.5). It led to one change, the near misses; the
+   mixture is otherwise fixed.
 2. Build the pair set with `sft/make_pairs.py`. It stops with an error if a kind falls short of its quota or
    the length balance is missed, and its manifest (counts by kind and shape, shares, rejections) goes into the
    ledger. Then Amendment 6 is frozen.
