@@ -341,3 +341,50 @@ models are not scored on test, because that comparison was planned only after GO
 **Copied prompts.** The split of correct answers into those that contain at least half of the prompt's 8-word sequences and those
 that do not was found on dev, after the scores. On test it is computed with the same definition and reported as a check of that
 observation. It decides nothing.
+
+## Amendment 6, DRAFT: Part C, preference pairs that differ only in the constraint
+
+**Status: draft, open for comments. Frozen by the commit that launches the first Part C run.** Written after
+all dev results of Parts A and B and before any test score. Design and reasons: `experiments/PART_C.md`.
+
+**Why a new part.** Amendment 2 closed plain SFT recipes; this is a different objective, trained on top of the
+best SFT model, so it does not reopen them. Parts A and B and their outcomes do not change.
+
+**Hypothesis.** SFT shows the model good answers but never that the same answer becomes wrong when the request
+changes, so it learns to ignore constraints. Preference pairs that differ only in what the constraint asks for
+teach the model to read it, and raise IFEval over `e3_constraints_s1337`.
+
+**Treatment, run `e6_dpop_s1337`.**
+
+- Start and reference: `e3_constraints_s1337` (checkpoint SHA256 `87fbe294…0436`).
+- Pairs (`sft/make_pairs.py`, seed 1337): 16,000 train pairs from the train split of `data/sft/e0_smoltalk`
+  and 600 dev pairs from its dev split, first user turn only, answers up to 1,024 tokens. The 15 constraint kinds of
+  `e3`, drawn uniformly: edit pairs (the edited answer against the original) and deletion pairs (the original
+  against the same answer with sentences, a bullet or a paragraph break removed, the one that satisfies the
+  constraint preferred). 25% of the edit pairs are symmetric (no constraint, original preferred) and 15% of all
+  pairs carry two constraints with the other answer satisfying one. Wordings from `sft/constraint_wordings.py`,
+  the same 5-word and 8-word IFEval filters as `e3`.
+- Loss: DPO-Positive, β = 0.1, λ = 50, summed log-probabilities of assistant tokens and `<|assistant_end|>`.
+- Optimizer: MuonAdamW, peak AdamW 6e-6 / Muon 8e-6, 10% warmup then linear decay to 0, 64 pairs per step,
+  one epoch, no weight decay, gradient clipping 1.0. No sweep.
+
+**Retention step, no training.** θ(a) = base + a (e3 - base) + (C - e3) for a in {0.25, 0.5, 0.75, 1}, where C is
+`e6_dpop_s1337`. We take the a with the best IFEval dev score among those whose four benchmarks are all within 2
+points of the base. If none is, we report that.
+
+**Criteria on dev.**
+
+1. Main: IFEval dev strict (prompt level) of C is higher than `e3`'s, lower bound of the paired 95% CI above 0.
+2. Retention: some θ(a) keeps all four benchmarks within 2 points of the base.
+3. No shortcut: preference accuracy on the symmetric dev pairs is at least 90%, and the number of IFEval dev
+   answers in lowercase, capitals, quotation marks or with a P.S. that the prompt did not ask for is not higher
+   than `e3`'s by more than 5.
+
+Part C succeeds if 1 and 3 hold, and the chosen θ(a) is the model we report. Instruction-level accuracy on the
+292 instructions with pairs and the 122 without is reported, as are copied prompts. Neither decides the outcome.
+
+**Test.** `experiments/final_test.sh` also scores C and the chosen θ(a), once. Reported against `e3` and the base,
+with the copy split of Amendment 5.
+
+**Stopping rule.** One run. A crash or non-finite loss allows one restart with the same settings; nothing else
+is changed after launch. If criterion 1 fails, Part C is reported as negative.
