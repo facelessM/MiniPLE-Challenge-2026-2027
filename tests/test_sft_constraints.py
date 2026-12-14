@@ -14,12 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tokenizers import Tokenizer
+import torch
 
-from sft import add_constraints
-from sft.add_constraints import (CLOSINGS, TEMPLATES, constrain_turn, decode_conversation,
+from sft import add_constraints, constraint_wordings
+from sft.add_constraints import (CLOSINGS, TEMPLATES, constrain_turn, constrain_turn_varied,
+                                 decode_conversation,
                                  describe_answer, edit_answer, satisfied)
 from sft.chat import ChatTokens, render_conversation
 from sft.data import ConversationSplit, write_split
+from sft.interpolate import interpolate
 from sft.prepare import conversation_key, sha256_file, split_summary
 
 TOKENIZER = Tokenizer.from_file(str(ROOT / "baselines/validation/tokenizer.json"))
@@ -60,6 +63,42 @@ class ConstraintTest(unittest.TestCase):
         self.assertGreater(counts["rejected: wording close to IFEval"], 0)
         for question, _, _ in filter(None, kept):
             self.assertFalse(add_constraints.word_ngrams(question.replace(QUESTION, ""), 5) & forbidden)
+
+    def test_varied_kinds_hold_and_every_pattern_expands(self):
+        rng = random.Random(0)
+        for kind, patterns in constraint_wordings.PATTERNS.items():
+            answer = PLAIN if kind != "bullets" else BULLETED
+            if kind in constraint_wordings.EDITS:
+                answer, values = edit_answer(kind, answer, rng)
+            else:
+                values = describe_answer(kind, QUESTION, answer, rng)
+            self.assertIsNotNone(values, kind)
+            self.assertTrue(satisfied(kind, values, answer), kind)
+            for pattern in patterns:
+                for _ in range(20):
+                    text = constraint_wordings.expand(pattern, rng).format(**values)
+                    self.assertNotRegex(text, r"[\[\]|{}]")
+
+    def test_varied_checks_reject_unchanged_answers(self):
+        for kind, values in {"no_commas": {}, "postscript": {}, "highlight": {"n": 1},
+                             "min_sentences": {"n": 50}}.items():
+            self.assertFalse(satisfied(kind, values, PLAIN), kind)
+
+    def test_varied_turn_uses_many_wordings(self):
+        turns = [constrain_turn_varied(QUESTION, PLAIN, random.Random(i), set(), Counter()) for i in range(300)]
+        turns = [t for t in turns if t]
+        self.assertGreater(len({q for q, _, _ in turns}), 250)
+        self.assertTrue(all(QUESTION in q for q, _, _ in turns))
+
+
+class InterpolationTest(unittest.TestCase):
+    def test_ends_and_middle(self):
+        base, tuned = {"w": torch.tensor([0.0, 2.0])}, {"w": torch.tensor([1.0, 4.0])}
+        self.assertTrue(torch.equal(interpolate(base, tuned, 0)["w"], base["w"]))
+        self.assertTrue(torch.equal(interpolate(base, tuned, 1)["w"], tuned["w"]))
+        self.assertTrue(torch.equal(interpolate(base, tuned, 0.25)["w"], torch.tensor([0.25, 2.5])))
+        with self.assertRaises(ValueError):
+            interpolate(base, {"x": tuned["w"]}, 0.5)
 
 
 class DatasetTest(unittest.TestCase):

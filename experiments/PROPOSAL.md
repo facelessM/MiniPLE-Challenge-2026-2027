@@ -212,3 +212,35 @@ looped model is trained on the same data, and that choice is written here before
 not distinguishable from 0), ARC-Easy -4.04 points. Untaught types do not improve. The model did learn the
 constraints in our wording, but mostly does not recognise the same constraint in other words. Numbers in
 `experiments/LEDGER.md`. This run does not replace the control.
+
+## Amendment 2, 14 Dec 2026: the last attempt at plain SFT, then the looped model
+
+**Decided after seeing two negative runs.** This is the last change to the plain SFT recipe, whatever it gives.
+
+**Step 1, no training.** The interpolation already pre-registered in Part A, on `e0_sft_s1337`
+(`experiments/e0_interpolate.sh`), with its rule unchanged. A small a may score well on IFEval only because it
+brings back the base's habit of repeating the prompt, so the number of copied prompts is reported next to
+every score.
+
+**Step 2, one training run, `e3_constraints_s1337`.** *Hypothesis:* experiment 2 failed because each
+constraint had only three or four wordings. With many wordings the model should recognise the constraint itself.
+*What changes from experiment 2* (`sft/add_constraints.py --wording varied`): the sentences come from
+patterns with many expansions; they may follow the question on the same line; more answers are edited (60% of the
+attempts instead of 40%); four more kinds are taught (no commas, postscript, emphasis, minimum number of
+sentences). These changes are made together, so the run cannot say which of them matters. Everything else, dev and
+test splits included, is the same. No sentence shares 5 consecutive words with an IFEval prompt, and formats that
+exist only in IFEval (title in double angular brackets, placeholders, two responses, fixed answers, JSON)
+are not taught.
+
+**Criteria on dev.** The two conditions of Part A, against the same base. If only the benchmark limit fails, the
+Part A interpolation rule is applied to this run too, as a secondary result.
+
+**What we expect.** Condition 1 is hard to meet. 35 of the base's 59 correct dev answers repeat the prompt; the
+other 131 prompts give 24 correct answers. We keep the comparison as frozen and report this next to it.
+
+**Stopping rule.** If this run fails either condition, Part A is reported as negative and no other plain SFT
+recipe is tried.
+
+**Control of Part B.** If this run meets both conditions on dev, it becomes the control and the looped
+model is trained on its data. Otherwise the control stays `e0_sft_s1337` with its data. An interpolated model is
+never the control.

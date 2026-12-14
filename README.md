@@ -55,6 +55,7 @@ out `smol-constraints`, which is written in the style of IFEval, our instruction
 evaluation.
 `sft/add_constraints.py` builds a variant of that dataset whose constraints are written by us
 and share no 5 consecutive words with IFEval (experiment 2, `experiments/e2_constraints_sft.sh`).
+With `--wording varied` each constraint has many wordings (experiment 3, `sft/constraint_wordings.py`).
 
 [sft/prepare.py](sft/prepare.py) applies these rules and counts every drop in
 `manifest.json`:

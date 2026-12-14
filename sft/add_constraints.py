@@ -20,6 +20,10 @@ losses stay comparable with the source dataset. Conversation order is kept.
 
 Several IFEval constraint types are deliberately not taught (UNTAUGHT), to see
 whether the model learns to follow constraints or only the ones it has seen.
+
+--wording basic is experiment 2: the fixed sentences in TEMPLATES. --wording varied
+is experiment 3: the patterns of sft/constraint_wordings.py, four more kinds of
+constraint, and constraints written on the same line as the question as well as apart.
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sft.chat import ChatTokens, InvalidConversation, render_conversation
+from sft import constraint_wordings as varied
 from sft.data import ConversationSplit, write_split
 from sft.prepare import sha256_file, split_summary, word_ngrams
 from tokenizer_utils import load_fixed_nanochat_tokenizer
@@ -48,6 +53,9 @@ UNTAUGHT = (
     "detectable_format:title", "keywords:letter_frequency", "language:response_language",
     "length_constraints:nth_paragraph_first_word", "punctuation:no_comma",
 )
+
+UNTAUGHT_VARIED = tuple(t for t in UNTAUGHT if t not in (
+    "punctuation:no_comma", "detectable_content:postscript", "detectable_format:number_highlighted_sections"))
 
 TEMPLATES = {
     "max_words": ["Stay under {n} words.", "Cap the reply below {n} words, please.",
@@ -84,6 +92,7 @@ STOPWORDS = set("about after again against because before being below between co
                 "answer reply write please provide response question words".split())
 
 WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
+HIGHLIGHT = re.compile(r"\*[^\n*]+\*")
 BULLET = re.compile(r"^[-*] +\S", re.M)
 MARKUP = re.compile(r"^\s*([-*#>|]|\d+[.)])\s|```", re.M)
 
@@ -110,19 +119,31 @@ def content_words(text: str) -> list[str]:
     return list(dict.fromkeys(w for w in words if 5 <= len(w) <= 12 and w not in STOPWORDS))
 
 
-def edit_answer(kind: str, answer: str, rng: random.Random) -> tuple[str, dict] | None:
+def edit_answer(kind: str, answer: str, rng: random.Random, upper_words: int = 80) -> tuple[str, dict] | None:
     """The answer changed so that it satisfies an EDITS constraint, or None if unsuitable."""
     if "```" in answer:
         return None
     if kind == "lowercase":
         return answer.lower(), {}
     if kind == "uppercase":  # capitals cost many more tokens, so short answers only
-        return (answer.upper(), {}) if n_words(answer) <= 80 else None
+        return (answer.upper(), {}) if n_words(answer) <= upper_words else None
     if kind == "closing":
         closing = rng.choice(CLOSINGS)
         return f"{answer.rstrip()}\n\n{closing}", {"s": closing}
     if kind == "quotes":
         return (f'"{answer.strip()}"', {}) if '"' not in answer else None
+    if kind == "no_commas":  # removing many commas would make the text hard to read
+        return (answer.replace(",", ""), {}) if answer.count(",") <= 20 else None
+    if kind == "postscript":
+        return f"{answer.rstrip()}\n\nP.S. {rng.choice(CLOSINGS)}", {}
+    if kind == "highlight":
+        pool = content_words(answer)
+        if "*" in answer or len(pool) < 3:
+            return None
+        chosen = rng.sample(pool, rng.randint(2, 3))
+        for word in chosen:
+            answer = re.sub(rf"(?<![\w'*-]){word}(?![\w'*-])", f"*{word}*", answer, count=1)
+        return answer, {"n": len(chosen)}
     raise ValueError(kind)
 
 
@@ -138,6 +159,8 @@ def describe_answer(kind: str, question: str, answer: str, rng: random.Random) -
         return {"n": n} if n else None
     if kind == "max_sentences" and plain and 1 <= n_sentences(answer) <= 12:
         return {"n": max(2, n_sentences(answer) + rng.randint(0, 1))}
+    if kind == "min_sentences" and plain and n_sentences(answer) >= 3:
+        return {"n": max(2, n_sentences(answer) - rng.randint(0, 2))}
     if kind == "paragraphs" and plain and 2 <= len(paragraphs(answer)) <= 7:
         return {"n": len(paragraphs(answer))}
     if kind == "bullets" and 2 <= len(BULLET.findall(answer)) <= 12:
@@ -166,6 +189,14 @@ def satisfied(kind: str, values: dict, answer: str) -> bool:
         return n_words(answer) >= values["n"]
     if kind == "max_sentences":
         return n_sentences(answer) <= values["n"]
+    if kind == "min_sentences":
+        return n_sentences(answer) >= values["n"]
+    if kind == "no_commas":
+        return "," not in answer
+    if kind == "postscript":
+        return paragraphs(answer)[-1].startswith("P.S.")
+    if kind == "highlight":
+        return len(HIGHLIGHT.findall(answer)) >= values["n"]
     if kind == "paragraphs":
         return len(paragraphs(answer)) == values["n"]
     if kind == "bullets":
@@ -222,6 +253,48 @@ def constrain_turn(question: str, answer: str, rng: random.Random, forbidden: se
     return question, answer, [kind for kind, _ in chosen]
 
 
+def constrain_turn_varied(question: str, answer: str, rng: random.Random, forbidden: set,
+                          counts: Counter) -> tuple[str, str, list[str]] | None:
+    """Like constrain_turn, with the varied wordings, more edits and freer placement."""
+    edit = None
+    if rng.random() < 0.6:
+        kind = rng.choice(varied.EDITS)
+        edited = edit_answer(kind, answer, rng, upper_words=250)
+        if edited is not None:
+            edit, answer = (kind, edited[1]), edited[0]
+    chosen = [edit] if edit else []
+    if edit is None or rng.random() < 0.5:
+        kinds = [k for k in varied.PATTERNS if k not in varied.EDITS]
+        if edit and edit[0] in ("closing", "postscript"):
+            kinds.remove("paragraphs")  # the added line would count as a paragraph
+        rng.shuffle(kinds)
+        for kind in kinds:
+            values = describe_answer(kind, question, answer, rng)
+            if values is not None:
+                chosen.append((kind, values))
+                break
+    if not chosen:
+        return None
+    if not all(satisfied(kind, values, answer) for kind, values in chosen):
+        counts["rejected: check failed"] += 1
+        return None
+    rng.shuffle(chosen)
+    # A closing line must not be followed by another sentence, which would look like part of it.
+    chosen.sort(key=lambda c: c[0] == "closing")
+    for _ in range(10):
+        text = " ".join(varied.sentence(kind, values, rng) for kind, values in chosen)
+        if not word_ngrams(text, TEMPLATE_NGRAM) & forbidden:
+            break
+        counts["redrawn: wording close to IFEval"] += 1
+    else:
+        counts["rejected: wording close to IFEval"] += 1
+        return None
+    gap = rng.choice([" ", " ", "\n", "\n\n"]) if question.rstrip()[-1:] in ".?!" else "\n\n"
+    first = rng.random() < 0.2 and chosen[-1][0] != "closing"
+    question = f"{text}{gap}{question}" if first else f"{question.rstrip()}{gap}{text}"
+    return question, answer, [kind for kind, _ in chosen]
+
+
 def decode_conversation(ids, tokenizer, tokens: ChatTokens) -> list[dict]:
     """Turns of one tokenized conversation; the inverse of sft.chat.render_conversation."""
     turns, start = [], None
@@ -243,6 +316,7 @@ def main(argv=None):
     parser.add_argument("--source", type=Path, required=True, help="Dataset written by sft.prepare")
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--fraction", type=float, default=0.5, help="Share of user turns to constrain")
+    parser.add_argument("--wording", choices=["basic", "varied"], default="basic")
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--tokenizer-dir", type=Path, default=Path("baselines/validation"))
     args = parser.parse_args(argv)
@@ -270,6 +344,7 @@ def main(argv=None):
     if len(train_index) != len(train):
         raise SystemExit("index.jsonl and the train split do not agree")
 
+    constrain = {"basic": constrain_turn, "varied": constrain_turn_varied}[args.wording]
     rows, counts, kinds_seen = [], Counter(), Counter()
     for i, entry in enumerate(train_index):
         ids, mask = (part.tolist() for part in train[i])
@@ -284,7 +359,7 @@ def main(argv=None):
                 counts["user turns"] += 1
                 if rng.random() >= args.fraction:
                     continue
-                result = constrain_turn(turns[t]["content"], turns[t + 1]["content"], rng, forbidden, counts)
+                result = constrain(turns[t]["content"], turns[t + 1]["content"], rng, forbidden, counts)
                 if result is None:
                     continue
                 turns[t]["content"], turns[t + 1]["content"], kinds = result
@@ -323,9 +398,9 @@ def main(argv=None):
                                   "dev", "test")},
         "train": split_summary(rows),
         "constraints": {"source_manifest_sha256": sha256_file(args.source / "manifest.json"),
-                        "fraction": args.fraction, "seed": args.seed, "template_ngram": TEMPLATE_NGRAM,
+                        "wording": args.wording, "fraction": args.fraction, "seed": args.seed, "template_ngram": TEMPLATE_NGRAM,
                         "counts": dict(sorted(counts.items())), "kinds": dict(sorted(kinds_seen.items())),
-                        "untaught_ifeval_types": UNTAUGHT},
+                        "untaught_ifeval_types": UNTAUGHT if args.wording == "basic" else UNTAUGHT_VARIED},
         "files": {p.name: sha256_file(p) for p in files},
     }
     (args.out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
