@@ -40,7 +40,11 @@ def lineage(state: dict) -> dict:
         sft = state["sft"]
         return {"kind": "sft", "base_checkpoint_sha256": sft.get("base_checkpoint_sha256"),
                 "sft_steps": int(state["step"]), "sft_tokens_seen": sft.get("tokens_seen"),
-                "sft_source": sft.get("source")}
+                "sft_source": sft.get("source"),
+                # Part C checkpoints: a preference stage on top of the SFT one, or a merge of the two
+                "dpo": {k: state["dpo"].get(k) for k in ("init_checkpoint_sha256", "steps", "pairs_seen")}
+                if "dpo" in state else None,
+                "merge": state.get("merge")}
     if "schedule" in state:
         completed = int(state["step"]) + 1  # same rule as scripts/evaluate_loss.py
         return {"kind": "pretraining", "step": completed,

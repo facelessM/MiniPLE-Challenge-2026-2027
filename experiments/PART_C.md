@@ -1,6 +1,6 @@
 # Part C: preference pairs that differ only in the constraint
 
-**Status: DRAFT for the team.** This note explains the design of Part C, the work it builds on, and the risks
+**Status: DRAFT for the team; code ready on the `part-c` branch.** This note explains the design of Part C, the work it builds on, and the risks
 we checked. What we commit to (hypotheses, criteria, stopping rule) is in Amendment 6 of
 `experiments/PROPOSAL.md`, frozen by the commit that launches the first Part C run.
 
@@ -52,6 +52,27 @@ although its gain allowed it to grow. McLeish et al. retrofit recurrence with a 
 a curriculum over the number of recurrences, and math data, where extra passes raise accuracy. Our
 failures are about reading the request, not about depth.
 
+**2.5 What the dev outputs add.** From the IFEval dev summaries of the base, the control and `e3`:
+
+| | Base | Control | `e3` |
+|---|---:|---:|---:|
+| Prompt level, strict / loose | 21.9 / 22.6 | 5.2 / 8.5 | 9.3 / 13.3 |
+| Instruction level, strict / loose | 32.6 / 34.3 | 14.5 / 20.3 | 19.6 / 23.9 |
+| Answers that end by themselves | 33 of 270 | 187 | 203 |
+| Mean answer length (tokens) | 1,140 | 584 | 556 |
+
+- The loose score removes a first line, a last line or markdown asterisks before checking. It adds 11 prompts
+  for `e3` and 9 for the control, but only 2 for the base. For 11 of `e3`'s prompts the answer was right except
+  for one extra line or for markdown; the per-prompt samples will show which. Our edit pairs (quotation marks,
+  closing line, P.S.) prefer answers that start and end exactly as asked.
+- A quarter of `e3`'s answers (67) never end and run to the 1,280-token limit. They hold more than half of
+  its generated tokens and are unlikely to pass a length or ending check. Part C does not target this directly, so the
+  number of answers that end is reported as a side effect, not used to decide.
+- The base ends only 33 answers; its score comes from repeating the prompt, not from formatting.
+
+These numbers confirm the design and change nothing in it. The per-type breakdown needs the per-prompt
+samples (`ifeval_dev_samples.jsonl`); `sft/ifeval_diagnose.py` produces it once they are available.
+
 ## 3. The idea
 
 Train the model to prefer, for the same request, the answer that obeys the constraint over the same answer
@@ -71,22 +92,31 @@ Two kinds of pairs come from the code we already have:
   holds X; for "avoid X" the shortened one wins. Both are real text; no preferred answer is written by a
   template.
 
-These are the 16 kinds that `e3` was trained on. They match 292 of the 414 instructions in IFEval dev. The
+Sentence-based deletions use only answers without markdown or code, where sentences can be found reliably;
+bullet pairs use answers with a bullet list. Every conversation gives at most one pair, and only its first
+exchange is used.
+
+These are the 16 kinds that `e3` was trained on. They match 292 of the 414 instructions in IFEval dev, as the
+ledger counts them. One caveat: IFEval separates paragraphs with a `***` divider, while our paragraph
+constraint (and `e3`'s) asks for blank lines, so the 13 paragraph instructions are covered only by the
+request's wording. The
 other 122 (title, JSON, placeholders, two responses, repeat the prompt, language and others) get no pairs, so
 the change on them measures transfer.
 
 Four rules guard against shortcuts and ambiguous pairs:
 
-- **Symmetric pairs.** For a quarter of the edit pairs the request has no constraint, and the original is
-  preferred over the edited answer. Without them the cheapest solution is "always write in lowercase" or
+- **Symmetric pairs.** For at least a quarter, and at most half, of the edit pairs of each kind the request
+  has no constraint, and the original is preferred over the edited answer. Where between the two depends on
+  the length balance below. Without them the cheapest solution is "always write in lowercase" or
   "always add a P.S.". With them, ranking both kinds of pair correctly requires reading the request.
 - **Two constraints.** 25% of the pairs carry two constraints, and the other answer breaks exactly one of
   them. IFEval scores a prompt as correct only when all its instructions are followed, 115 of the 270 dev
   prompts have two or three, and Pyatkin et al. found that training on several constraints per prompt helps.
 - **Length balance.** DPO is known to exploit length (Park et al.). In our pairs the preferred answer is
-  sometimes longer (include, minimum, closing line) and sometimes shorter (avoid, maximum, symmetric). The
-  sampler keeps the preferred answer the longer one in 50% of the pairs (±2 points), and answer length is
-  watched after training.
+  sometimes longer (include, minimum, closing line) and sometimes shorter (avoid, maximum, symmetric). Some
+  pairs can go either way: a bullet or paragraph constraint can name either count, a double pair can break
+  either constraint, an edit pair can be symmetric. The sampler makes those choices so that the preferred
+  answer is the longer one in 50% of the pairs (±2 points), and answer length is watched after training.
 - **Margins.** A count constraint is used only when the preferred answer meets it with at least 10% to spare
   and the other answer misses it by at least 10%, so that small differences between our counters and
   IFEval's (word splitting, sentence ends) cannot flip a pair.
@@ -153,10 +183,12 @@ preliminary.
 
 1. Diagnosis on the existing dev outputs (no GPU): instruction-level accuracy by type and the main failure for
    each type (answer did not end, wrong length, format missing) for the base, the control and `e3`. Reported
-   only.
-2. `sft/make_pairs.py`, `sft/dpo.py`, the θ(a) tool and their CPU tests on a branch; Amendment 6 frozen.
+   only (`sft/ifeval_diagnose.py`).
+2. Build the pair set with `sft/make_pairs.py`. It stops with an error if a kind falls short of its quota or
+   the length balance is missed, and its manifest (counts by kind and shape, shares, rejections) goes into the
+   ledger. Then Amendment 6 is frozen.
 3. A 20-step pilot for memory and speed. It decides nothing else.
-4. The DPOP run and its evaluation, then θ(a).
+4. The DPOP run and its evaluation (`experiments/e6_dpop.sh`), then θ(a) (`experiments/e6_merge.sh`).
 5. Test scoring, once.
 
 **Budget.** About 2 GPU-hours: training 0.3, evaluation of C 0.5, three more θ(a) 0.9, test 0.3. We have used

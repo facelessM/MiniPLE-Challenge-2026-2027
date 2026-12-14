@@ -361,11 +361,13 @@ teach the model to read it, and raise IFEval over `e3_constraints_s1337`.
   and 600 dev pairs from its dev split, first user turn only, answers up to 1,024 tokens. The 16 constraint kinds of
   `e3`, drawn uniformly: 7 kinds of edit pairs (the edited answer against the original) and 9 kinds of deletion
   pairs (the original against the same answer with sentences, a bullet or a paragraph break removed, the one that
-  satisfies the constraint preferred). 25% of the edit pairs are symmetric (no constraint, original preferred);
-  25% of all pairs carry two constraints and the other answer breaks exactly one. The preferred answer is the
-  longer one in 50% ± 2 points of the pairs. Count constraints need a 10% margin on both sides. Wordings from
+  satisfies the constraint preferred). Between 25% and 50% of the edit pairs of each kind are symmetric (no
+  constraint, original preferred); 25% of all pairs carry two constraints and the other answer breaks exactly
+  one. Where a pair can go either way, the choice keeps the preferred answer the longer one in 50% ± 2 points of
+  the pairs. Sentence-based deletions use answers without markdown or code. Count constraints need a 10% margin on both sides. Wordings from
   `sft/constraint_wordings.py`, the same 5-word and 8-word IFEval filters as `e3`. The mixture is fixed here and
-  is not changed after the diagnosis of the dev outputs.
+  is not changed after the diagnosis of the dev outputs. `sft.make_pairs` stops if a quota or the length
+  balance is missed; its manifest is recorded in the ledger before this amendment is frozen.
 - Loss: DPO-Positive, β = 0.1, λ = 50, summed log-probabilities of assistant tokens and `<|assistant_end|>`.
 - Optimizer: MuonAdamW, peak AdamW 6e-6 / Muon 8e-6, 10% warmup then linear decay to 0, 64 pairs per step,
   one epoch, no weight decay, gradient clipping 1.0. No sweep.
