@@ -23,3 +23,5 @@ not estimated. Settings, code revision and hashes of each run are in its `run.js
 | e1_smoke_r4 | 12-step smoke test of the looped trainer at fixed r = 4 (branch `loop-sft`, commit e6cf3e6, Modal A10) | 1337 | 12 steps | 0.15 | peak 4.39 GiB with activation checkpointing, about 8,600 tok/s; gate mean 0.002; cached and plain generation at r = 4 identical on 5/12 answers, the rest differ at near-ties | done; not a result |
 | e1_loop_s1337 | Looped SFT, first stage of Part B (`experiments/e1_loop_sft.sh`, branch `loop-pilot`) | 1337 | | | | planned |
 | e4_smol_smoltalk_s1337 | Plain SFT on Smol-SmolTalk, the data recommended for models under 1B (Amendment 3: declared exception to the stopping rule, exploratory) | 1337 | | | | planned |
+| e5_gate_g100, e5_gate_g300 | 150-step tests of the loop with gate gain 100 and 300 on the Smol-SmolTalk data (Amendment 4) | 1337 | | | | planned |
+| e5_loop_smol_s1337 | Looped SFT with the gain chosen by those tests; control `e4_smol_smoltalk_s1337` (Amendment 4) | 1337 | | | | planned |

@@ -294,3 +294,26 @@ common phrases, not benchmark questions.
 **Criteria on dev, for this run only.** (1) The two conditions of Part A against the base. (2) IFEval strict higher than the control's,
 lower bound of the paired 95% CI above 0. Copied prompts are reported. If only the benchmark limit fails, the interpolation
 rule of Part A applies. The result is labelled exploratory. After it, plain SFT recipes are closed.
+
+## Amendment 4, 14 Dec 2026: a looped run whose gate can open
+
+**Decided while `e1_loop_s1337` was still running**, from its log at step 600 of 1,018: the mean effective gate is 0.008,
+its growth is slowing down with the learning rate, and the dev loss is the same at r = 1, 2 and 4 (1.3973 / 1.3972 / 1.3971) and
+in the control (1.3974). If it ends below 0.01 the outcome is "no information" by the rules of Part B: the extra passes
+were never really used. That run is finished, evaluated and reported as planned.
+
+**What changes, in run `e5_loop_smol_s1337`.** (1) The gate gain is larger. (2) The data are those of
+`e4_smol_smoltalk_s1337`, which is the control: same data, order, seed, schedule and optimizer, so the loop is the only difference
+between the two. Everything else is as in Part B.
+
+**Choice of the gain, rule written before the tests.** Two tests of 150 steps, gain 100 and gain 300 (`e5_gate_g100`,
+`e5_gate_g300`). We take the gain with the lower dev loss at r = 2; if they are within 0.002, the smaller gain.
+If a test gives a non-finite loss or a dev loss at r = 1 more than 0.02 above the other's, it is discarded. This gives the looped arm two
+settings tried, against four learning rates for the plain arm.
+
+**Reading the result.** Same rule as Part B at r = 2 with M = delta = 0.01: better than the control, better than r = 1, lower
+bound of the paired CI above 0, mean gate at least 0.01. The deadline is today, so there is one seed: the result is
+**preliminary**, whatever it is, and the seed-1338 runs, the final success test and the data-quantity fallback are not run.
+
+**Hardware.** The tests and this run use a faster card (Modal A100-40GB) to finish in time, while the control uses an A10. Speeds
+are not compared.
