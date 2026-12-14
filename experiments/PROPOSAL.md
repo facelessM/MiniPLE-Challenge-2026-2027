@@ -264,3 +264,33 @@ follows quotation marks on 20/20 and small letters on 15/20 unseen questions in 
 conditions still fail: -12.6 points from the base (CI -18.5 to -6.7) and ARC-Easy -4.12. The stopping rule
 applies: **Part A is negative on dev, no other plain SFT recipe is tried, and the control of Part B is
 `e0_sft_s1337`.** Both conditions fail, so this run is not interpolated.
+
+## Amendment 3, 14 Dec 2026: a declared exception to the stopping rule
+
+Amendment 2 says that no other plain SFT recipe is tried. **We break that rule once, knowingly, and say so
+in the report.** Part A stays negative on dev whatever this run gives, and the control of Part B does not change.
+
+**Why.** Looking for the cause of the negative result we found a mistake in our choice of data, not a new idea
+from the dev scores. The authors of SmolTalk made a separate subset, Smol-SmolTalk, for models under 1B parameters, and
+`docs/READING.md` names it as a candidate. We had used the general version, which they tuned at 1.7B.
+
+**What the diagnosis also showed.** The base's IFEval score is even less informative than written in Amendment 2. Counting
+answers that contain at least half of the prompt's 8-word sequences anywhere, and not only at the start, 51 of the
+base's 59 correct dev answers repeat the prompt. On the 60 prompts that the base does not repeat, base / control /
+`e3_constraints_s1337` get 8 / 5 / 6 right: no measurable difference.
+
+**What changes, in run `e4_smol_smoltalk_s1337`.** Only the training data: recipe `sft/recipes/e4_smol_smoltalk.json`, Smol-SmolTalk
+at `f73fe857` without `smol-contraints` (82% of it shares 8 words with IFEval) and without `longalign`
+(documents beyond our context). The other sources keep their proportions. 77,966 train conversations, 53,189,379
+assistant tokens (control: 54,323,681). No constraints of our own are added. The data differ from the control less than
+the name suggests: most loss tokens still come from Smol-Magpie-Ultra, in a shorter version (median answer 314 tokens against 383
+overall in the control's data).
+
+**Leakage.** IFEval is checked with 8-word sequences instead of 13. New checks reject conversations that contain a question of our
+four benchmarks, or a user turn of the control's dev and test conversations (`sft/leakage.py`). The control's data
+had no benchmark check: the same filter would remove 321 of its 48,022 conversations, and the matches we read were
+common phrases, not benchmark questions.
+
+**Criteria on dev, for this run only.** (1) The two conditions of Part A against the base. (2) IFEval strict higher than the control's,
+lower bound of the paired 95% CI above 0. Copied prompts are reported. If only the benchmark limit fails, the interpolation
+rule of Part A applies. The result is labelled exploratory. After it, plain SFT recipes are closed.
