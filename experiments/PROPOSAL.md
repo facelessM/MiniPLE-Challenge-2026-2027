@@ -358,19 +358,22 @@ teach the model to read it, and raise IFEval over `e3_constraints_s1337`.
 
 - Start and reference: `e3_constraints_s1337` (checkpoint SHA256 `87fbe294…0436`).
 - Pairs (`sft/make_pairs.py`, seed 1337): 16,000 train pairs from the train split of `data/sft/e0_smoltalk`
-  and 600 dev pairs from its dev split, first user turn only, answers up to 1,024 tokens. The 15 constraint kinds of
-  `e3`, drawn uniformly: edit pairs (the edited answer against the original) and deletion pairs (the original
-  against the same answer with sentences, a bullet or a paragraph break removed, the one that satisfies the
-  constraint preferred). 25% of the edit pairs are symmetric (no constraint, original preferred) and 15% of all
-  pairs carry two constraints with the other answer satisfying one. Wordings from `sft/constraint_wordings.py`,
-  the same 5-word and 8-word IFEval filters as `e3`.
+  and 600 dev pairs from its dev split, first user turn only, answers up to 1,024 tokens. The 16 constraint kinds of
+  `e3`, drawn uniformly: 7 kinds of edit pairs (the edited answer against the original) and 9 kinds of deletion
+  pairs (the original against the same answer with sentences, a bullet or a paragraph break removed, the one that
+  satisfies the constraint preferred). 25% of the edit pairs are symmetric (no constraint, original preferred);
+  25% of all pairs carry two constraints and the other answer breaks exactly one. The preferred answer is the
+  longer one in 50% ± 2 points of the pairs. Count constraints need a 10% margin on both sides. Wordings from
+  `sft/constraint_wordings.py`, the same 5-word and 8-word IFEval filters as `e3`. The mixture is fixed here and
+  is not changed after the diagnosis of the dev outputs.
 - Loss: DPO-Positive, β = 0.1, λ = 50, summed log-probabilities of assistant tokens and `<|assistant_end|>`.
 - Optimizer: MuonAdamW, peak AdamW 6e-6 / Muon 8e-6, 10% warmup then linear decay to 0, 64 pairs per step,
   one epoch, no weight decay, gradient clipping 1.0. No sweep.
 
 **Retention step, no training.** θ(a) = base + a (e3 - base) + (C - e3) for a in {0.25, 0.5, 0.75, 1}, where C is
 `e6_dpop_s1337`. We take the a with the best IFEval dev score among those whose four benchmarks are all within 2
-points of the base. If none is, we report that.
+points of the base. If none is, the Part A rule is applied to C instead, (1 - a) base + a C for a in
+{0.25, 0.5, 0.75}. If that fails too, we report it.
 
 **Criteria on dev.**
 
@@ -380,11 +383,15 @@ points of the base. If none is, we report that.
    answers in lowercase, capitals, quotation marks or with a P.S. that the prompt did not ask for is not higher
    than `e3`'s by more than 5.
 
+**No information.** If preference accuracy on the non-symmetric dev pairs is below 75% at the end, the run did
+not learn its data and says nothing about the hypothesis. One rerun at three times both learning rates is then
+allowed; nothing else changes.
+
 Part C succeeds if 1 and 3 hold, and the chosen θ(a) is the model we report. Instruction-level accuracy on the
 292 instructions with pairs and the 122 without is reported, as are copied prompts. Neither decides the outcome.
 
 **Test.** `experiments/final_test.sh` also scores C and the chosen θ(a), once. Reported against `e3` and the base,
 with the copy split of Amendment 5.
 
-**Stopping rule.** One run. A crash or non-finite loss allows one restart with the same settings; nothing else
-is changed after launch. If criterion 1 fails, Part C is reported as negative.
+**Stopping rule.** One run, plus the single rerun allowed by "no information". A crash or non-finite loss allows
+one restart with the same settings; nothing else is changed after launch. If criterion 1 fails, Part C is reported as negative.

@@ -1,8 +1,8 @@
 # Part C: preference pairs that differ only in the constraint
 
-**Status: DRAFT for the team.** This note explains the design of Part C and why we chose it. What we commit to
-(hypotheses, criteria, stopping rule) is in Amendment 6 of `experiments/PROPOSAL.md`, frozen by the commit that
-launches the first Part C run.
+**Status: DRAFT for the team.** This note explains the design of Part C, the work it builds on, and the risks
+we checked. What we commit to (hypotheses, criteria, stopping rule) is in Amendment 6 of
+`experiments/PROPOSAL.md`, frozen by the commit that launches the first Part C run.
 
 ## 1. Where we stand
 
@@ -20,24 +20,26 @@ has not been scored.
 
 ## 2. Why the runs failed
 
-We separate four causes. Only the second one is something a new method can fix.
+We separate four causes. Only the second is something a new training method can address.
 
 **2.1 The base passes by copying.** 51 of the base's 59 correct dev answers repeat the prompt, which passes
 checks such as keyword existence or lowercase when the request itself is written that way. Comparing against
-the base in chat format was the strict choice, and we keep it. It means that condition 1 of Part A asks for
-more than "follow instructions better than the base".
+the base in chat format was the strict choice, and we keep it. It means condition 1 of Part A asks for more
+than "follow instructions better than the base".
 
-**2.2 SFT gives almost no signal for obeying a constraint.** This is the main cause. Two things dilute it:
+**2.2 SFT gives a weak signal for obeying a constraint, and no negative one.**
 
-- The loss covers every assistant token, and almost all of them are ordinary content. A constraint changes a
-  few tokens (a closing line, a P.S., the case of letters) or none at all.
-- In `sft/add_constraints.py` many constraints describe what the answer already does
-  ("stay under 120 words" next to a 110-word answer). The answer is the same with or without the
-  constraint, so the model can reach the same loss without reading it.
+- The loss covers every assistant token, and almost all of them are ordinary content. A constraint decides a
+  few tokens (a closing line, a P.S., the case of letters) or the length of the answer.
+- Many of our constraints describe what the answer already does ("stay under 120 words" next to a 110-word
+  answer). Reading such a constraint does help to predict the answer, which is why this kind of data works for
+  larger models (constraint back-translation, Qi et al.), but the help is small next to the loss on the rest
+  of the answer.
+- SFT only shows answers that are right for their request. It never shows that the same answer is wrong
+  when the request asks for something else.
 
 Even on the kinds it was trained on, `e3` follows 63 of the 292 dev instructions (control 44, base 86). The
-ledger describes the answers in the same terms: fluent and on topic, with the constraints ignored. SFT shows the model what a good answer looks like. It never shows that the same answer becomes wrong
-when the request changes.
+ledger describes its answers as fluent and on topic, with the constraints ignored.
 
 **2.3 SFT moves ARC-Easy, and only ARC-Easy.** Every trained run loses 2.3 to 4.1 points on ARC-Easy, while
 HellaSwag and PIQA stay within about 1 point. Interpolating with the base brings it back (-0.08 at a = 0.25),
@@ -45,61 +47,89 @@ so the knowledge is still reachable in weight space.
 
 **2.4 The loop had nothing to add.** Repeating layers 5-12 without training raises the dev loss to 1.84 at
 r = 2 and 4.28 at r = 4, so a second pass is out of distribution for the block. With a zero gate the gradient
-asks whether a small step towards that pass helps; the answer was barely, and the gate closed again after step
-200 even when its gain allowed it to grow. McLeish et al. retrofit recurrence with far more tokens and on
-math reasoning, where extra computation pays. Our failures are about reading the request, not about depth.
+asks whether a small step towards that pass helps. It barely did: the gate peaked at step 200 and then shrank,
+although its gain allowed it to grow. McLeish et al. retrofit recurrence with a healing phase on general data,
+a curriculum over the number of recurrences, and math data, where extra passes raise accuracy. Our
+failures are about reading the request, not about depth.
 
 ## 3. The idea
 
 Train the model to prefer, for the same request, the answer that obeys the constraint over the same answer
-that does not. Each pair differs only in what the constraint asks for, so the training signal sits exactly on
-the tokens that matter. We start from `e3`, the best SFT model, and use it as the reference.
+that does not. Each pair differs only in what the constraint asks for, so the training signal sits on the
+tokens that matter, and for the first time the model sees an answer that is wrong because of the request. We
+start from `e3`, the best SFT model, and use it as the reference.
 
-Two kinds of pairs come for free from the code we already have:
+Two kinds of pairs come from the code we already have:
 
 - **Edit pairs** (7 kinds: lowercase, capitals, closing line, quotation marks, no commas, P.S., highlighted
-  words). The request carries the constraint; the preferred answer is the edited one from
-  `edit_answer`, the other is the original answer.
-- **Deletion pairs** (8 kinds: include word, avoid word, word repeated n times, minimum and maximum words,
-  minimum and maximum sentences, bullet count, paragraph count). One answer is the original and the other
-  is the same answer with one or more sentences, a bullet or a paragraph break removed. Which one is preferred
-  depends on the constraint: for "include X" the original wins over the version without the sentence that
-  holds X; for "avoid X" the shortened version wins. Both answers are real text, so the preferred answer is
-  never written by a template.
+  words). The request carries the constraint; the preferred answer is the edited one from `edit_answer`, the
+  other is the original.
+- **Deletion pairs** (9 kinds: include a word, avoid a word, repeat a word n times, minimum and maximum words,
+  minimum and maximum sentences, number of bullets, number of paragraphs). One answer is the original and the
+  other is the same answer with one or more sentences, a bullet or a paragraph break removed. The constraint
+  decides which one is preferred: for "include X" the original wins over the version without the sentence that
+  holds X; for "avoid X" the shortened one wins. Both are real text; no preferred answer is written by a
+  template.
 
-These are the 15 kinds that `e3` was trained on. They cover 292 of the 414 instructions in IFEval dev. The
-other 122 (title, JSON, placeholders, two responses, repeat the prompt, language and others) get no pairs,
-so the change on them measures transfer.
+These are the 16 kinds that `e3` was trained on. They match 292 of the 414 instructions in IFEval dev. The
+other 122 (title, JSON, placeholders, two responses, repeat the prompt, language and others) get no pairs, so
+the change on them measures transfer.
 
-Two more parts of the pair set guard against shortcuts:
+Four rules guard against shortcuts and ambiguous pairs:
 
-- **Symmetric pairs.** For a quarter of the edit pairs the request has no constraint, and the original
-  answer is preferred over the edited one. Without them the cheapest solution is "always write in lowercase"
-  or "always add a P.S.". With them, the only way to rank both kinds of pair correctly is to read the request.
-- **Two-constraint pairs.** 15% of the pairs carry two constraints, and the other answer satisfies only one of
-  them. IFEval scores a prompt as correct only when all its instructions are followed, and 115 of the 270 dev
-  prompts have two or three.
+- **Symmetric pairs.** For a quarter of the edit pairs the request has no constraint, and the original is
+  preferred over the edited answer. Without them the cheapest solution is "always write in lowercase" or
+  "always add a P.S.". With them, ranking both kinds of pair correctly requires reading the request.
+- **Two constraints.** 25% of the pairs carry two constraints, and the other answer breaks exactly one of
+  them. IFEval scores a prompt as correct only when all its instructions are followed, 115 of the 270 dev
+  prompts have two or three, and Pyatkin et al. found that training on several constraints per prompt helps.
+- **Length balance.** DPO is known to exploit length (Park et al.). In our pairs the preferred answer is
+  sometimes longer (include, minimum, closing line) and sometimes shorter (avoid, maximum, symmetric). The
+  sampler keeps the preferred answer the longer one in 50% of the pairs (±2 points), and answer length is
+  watched after training.
+- **Margins.** A count constraint is used only when the preferred answer meets it with at least 10% to spare
+  and the other answer misses it by at least 10%, so that small differences between our counters and
+  IFEval's (word splitting, sentence ends) cannot flip a pair.
 
 ## 4. Design choices
 
 | Choice | Taken | Alternatives and why not |
 |---|---|---|
-| Objective | DPO-Positive (DPOP), β = 0.1, λ = 50 | Plain DPO can lower the likelihood of both answers while their gap grows, and this happens most with pairs that have a small edit distance (Pal et al.), which is exactly our case. DPOP adds a penalty when the preferred answer falls below the reference. λ = 50 is the authors' untuned value. Plain SFT on the edited answers is what `e2` and `e3` already did. |
-| Where pairs come from | Edits and deletions of existing answers, offline | Sampling answers from our model and ranking them with the IFEval checkers (as in Tulu 3) gives on-policy pairs, but two independent samples differ in many ways that have nothing to do with the constraint, which SPaR shows hurts instruction following. It also needs thousands of generations we cannot afford before the deadline. |
-| Constraint wording | `sft/constraint_wordings.py`, new random draws | The same patterns `e3` learned, so the pairs teach obeying, not new phrasing. No sentence shares 5 words with an IFEval prompt, and user turns sharing 8 words with IFEval are dropped, as in `e3`. |
+| Objective | DPO-Positive (DPOP), β = 0.1, λ = 50 | Plain DPO can lower the likelihood of both answers while their gap grows, most often when the two answers differ by a small edit (Pal et al.), which is our case. DPOP adds a penalty when the preferred answer drops below the reference. λ = 50 is the authors' value, chosen there without tuning. Another SFT run on the edited answers is what `e2` and `e3` already did. |
+| Where pairs come from | Edits and deletions of existing answers, offline | On-policy pairs (sample our model, check with verifiers) are what Tulu 3 and Pyatkin et al. use, and online RL with verifiers (GRPO) beat DPO there by 9 to 10 points on IFEval. Both need thousands of generations we cannot afford before the deadline. Independent samples also differ in ways unrelated to the constraint, which SPaR shows gets in the way. Edited pairs differ only in the constraint, by construction. |
+| Constraint wording | `sft/constraint_wordings.py`, new random draws | The patterns `e3` learned, so the pairs teach obeying, not new phrasing. No sentence shares 5 words with an IFEval prompt, and user turns sharing 8 words with IFEval are dropped, as in `e3`. |
 | Start and reference | `e3_constraints_s1337` | Best IFEval of the trained models, and it already knows our wordings. `e4` forgets less on L2 but its IFEval is lower and its ARC-Easy also fails. The control never saw a constraint. |
-| Size | 16,000 train pairs, one epoch; 600 dev pairs from the dev split | About 15 minutes on an A10. Large enough for 15 kinds × about 1,000 pairs, small enough to stay close to the reference. |
-| Mixture | Kinds drawn uniformly; 25% of edit pairs symmetric; 15% two-constraint | Uniform over kinds avoids weighting by IFEval's own frequencies. |
+| Size | 16,000 train pairs, one epoch; 600 dev pairs from the dev split | About 1,000 pairs per kind; about 15 minutes on an A10. |
+| Mixture | Kinds drawn uniformly | Uniform avoids weighting by IFEval's own frequencies. Frozen now: the diagnosis of the dev outputs will be reported, not used to retune it. |
 | Turns | Single turn: the first user turn and its answer | IFEval prompts are single turns. Answers over 1,024 tokens are skipped to bound the cost. |
-| Optimizer | Same MuonAdamW as SFT, peak rates one tenth of SFT (AdamW 6e-6, Muon 8e-6), 10% warmup, linear decay | Preference tuning usually runs about ten times below the SFT rate. No sweep: one setting, written in advance. |
+| Optimizer | MuonAdamW as in SFT, peak AdamW 6e-6 / Muon 8e-6 (one tenth of SFT), 10% warmup, linear decay | Preference tuning runs well below SFT rates; SmolLM2 used 1e-6 for the DPO stage of its instruct models. No sweep. If the run does not learn the dev pairs (Amendment 6, "no information"), one rerun at three times the rate is allowed, decided now. |
 | Batch | 64 pairs per step, about 250 steps | Close to the tokens per step of SFT. |
-| Retention | Scale the SFT change and keep the preference change: θ(a) = base + a (e3 - base) + (C - e3), a in {0.25, 0.5, 0.75, 1} | The ARC-Easy loss comes from SFT (2.3), and plain interpolation (1 - a) base + a C would also shrink what DPOP adds. This is task arithmetic (Ilharco et al.): the two changes are treated as separate vectors. A new SFT run with replayed pretraining text would also address it, but Amendment 2 closed plain SFT recipes. |
+| Retention | θ(a) = base + a (e3 - base) + (C - e3), a in {0.25, 0.5, 0.75, 1}; if no a passes, plain averaging (1 - a) base + a C as in Part A | The ARC-Easy loss comes from SFT, and plain averaging would also shrink what DPOP adds. Treating the two changes as separate vectors is task arithmetic (Ilharco et al.). Averaging with the base is the best-supported fix for forgetting after preference tuning (Lin et al., who also found it better than replaying pretraining data on two of three tasks), so it stays as the fallback. A new SFT run with replayed pretraining text is ruled out by Amendment 2. |
 | Decoding | Unchanged: greedy, chat format, 1,280 new tokens | A repetition penalty would change the protocol for every model and penalise copying in the base. It is not a training method. |
 | Card | An RTX 3090 on Vast if the setup works in time, otherwise Modal A10 | The course asks for the final run on a 3090. The card is recorded in `run.json` either way. |
 
-## 5. Method
+## 5. Related work and how far it carries
 
-**Decisions use dev only.** Pair counts, the training log and IFEval dev decide everything. The test splits are
+- **Constraint back-translation** (Qi et al.): adding constraints that a good answer already satisfies is an
+  effective way to build instruction-following data, and DPO on top of SFT improved IFEval further for 7B and
+  8B models. This is the idea behind `e2` and `e3`. Their DPO stage used a general preference dataset; they
+  leave constraint-specific preference data to future work.
+- **SPaR** (Cheng et al.): preference pairs from independent samples contain differences unrelated to the
+  instruction; refining a failed answer into a correct one, with as few changes as possible, gives better
+  pairs. Our edit and deletion pairs follow the same principle without a refiner model.
+- **LIFT** (Yuan et al.): length instructions inserted into existing prompts, with preference pairs that
+  respect them, trained with DPO. A close precedent for our length kinds.
+- **DPOP** (Pal et al.): the failure of DPO on low edit-distance pairs, and the fix we use.
+- **Pyatkin et al.**: training on several constraints per prompt helps; models tend to overfit IFEval's small
+  set of constraint types; online RL beats DPO on the same data.
+- **SmolLM2**: DPO is part of the recipe of the 135M instruct model, so the method is used at our scale.
+
+What none of them shows: DPO on mechanically edited pairs for a model of about 150M parameters. That is the
+untested part of Part C, and why it is pre-registered with a stopping rule.
+
+## 6. Method
+
+**Decisions use dev only.** The pair set, the training log and IFEval dev decide everything. The test splits are
 scored once, at the end, for the models listed in Amendment 5 plus C and the chosen θ(a).
 
 **What is measured on C.**
@@ -108,36 +138,38 @@ scored once, at the end, for the models listed in Amendment 5 plus C and the cho
   122 without.
 - Preference accuracy and margin on the 600 dev pairs, overall and for symmetric pairs alone. A model that
   applies a format nobody asked for fails the symmetric pairs.
-- Unrequested formats in the IFEval dev answers: answers in lowercase, in capitals, in quotation marks, or with a
-  P.S. when the prompt does not ask for one. Compared with `e3`.
-- Copied prompts, answers that end by themselves, dev assistant loss, L2 loss, the four benchmarks, cached
-  generation check: the same tools as every earlier run.
-- During training: preference accuracy, margin, and the log-probability of the preferred answer relative to
-  the reference. If it drifts down, the failure DPOP is meant to prevent is happening, and we report it.
+- Unrequested formats in the IFEval dev answers: lowercase, capitals, quotation marks or a P.S. that the
+  prompt does not ask for. Compared with `e3`.
+- Mean answer length on IFEval dev and the number of answers that end by themselves, against `e3`.
+- Copied prompts, dev assistant loss, L2 loss, the four benchmarks and the cached generation check: the same
+  tools as every earlier run.
+- During training: preference accuracy, margin, and the log-probability of the preferred answer relative to the
+  reference. If it drifts down, the failure DPOP is meant to prevent is happening, and we report it.
 
-**Statistics.** Paired bootstrap over prompts, 95% CI, as in Parts A and B. One seed, so every result is
+**Statistics.** Paired bootstrap over prompts, 95% CI, as in Parts A and B. One seed: every result is
 preliminary.
 
 **Order of work.**
 
-1. Diagnosis on existing dev outputs (no GPU): instruction-level accuracy by type and the main failure for
-   each (answer did not end, wrong length, format missing) for base, control and `e3`. It may change the
-   mixture weights, and only before launch.
+1. Diagnosis on the existing dev outputs (no GPU): instruction-level accuracy by type and the main failure for
+   each type (answer did not end, wrong length, format missing) for the base, the control and `e3`. Reported
+   only.
 2. `sft/make_pairs.py`, `sft/dpo.py`, the θ(a) tool and their CPU tests on a branch; Amendment 6 frozen.
 3. A 20-step pilot for memory and speed. It decides nothing else.
-4. The DPOP run, its evaluation, then θ(a) for the four values of a.
+4. The DPOP run and its evaluation, then θ(a).
 5. Test scoring, once.
 
 **Budget.** About 2 GPU-hours: training 0.3, evaluation of C 0.5, three more θ(a) 0.9, test 0.3. We have used
 9.3 of the 20-hour cap.
 
-## 6. What we expect
+## 7. What we expect
 
-Gaining over `e3` on IFEval dev is a fair bet: the constraint kinds with pairs hold 70% of the dev instructions.
-Passing the base's 21.9% is unlikely: 112 of the 270 dev prompts have an instruction with no pairs, and
-prompt-level accuracy needs all of them. If C does not beat `e3`, we will have shown that minimal contrast
-does not teach a model of this size to read constraints either, which closes the question that Part A
-opened.
+A gain over `e3` on IFEval dev is plausible but not certain: the kinds with pairs hold 70% of the dev
+instructions, and contrastive pairs have helped larger models. Little transfer to the 122 instructions without
+pairs, in line with Pyatkin et al. Passing the base's 21.9% is unlikely: 112 of the 270 dev prompts have an
+instruction with no pairs, and prompt-level accuracy needs all of them. If C does not beat `e3`, we will have
+shown that minimal contrast does not teach a model of this size to read constraints either, which closes the
+question that Part A opened.
 
 ## References
 
@@ -146,6 +178,14 @@ opened.
 - Pal et al., "Smaug: Fixing Failure Modes of Preference Optimisation with DPO-Positive", arXiv:2402.13228
 - Cheng et al., "SPaR: Self-Play with Tree-Search Refinement to Improve Instruction-Following in Large Language
   Models", arXiv:2412.11605
+- Qi et al., "Constraint Back-translation Improves Complex Instruction Following of Large Language Models",
+  arXiv:2410.24175
+- Yuan et al., "Following Length Constraints in Instructions", arXiv:2406.17744
+- Pyatkin et al., "Generalizing Verifiable Instruction Following", arXiv:2507.02833
+- Park et al., "Disentangling Length from Quality in Direct Preference Optimization", arXiv:2403.19159
+- Lin et al., "Mitigating the Alignment Tax of RLHF", arXiv:2309.06256
 - Ilharco et al., "Editing Models with Task Arithmetic", arXiv:2212.04089
-- Wortsman et al., "Robust fine-tuning of zero-shot models", arXiv:2109.01903
 - Lambert et al., "Tulu 3: Pushing Frontiers in Open Language Model Post-Training", arXiv:2411.15124
+- Ben Allal et al., "SmolLM2: When Smol Goes Big", arXiv:2502.02737
+- McLeish et al., "Teaching Pretrained Language Models to Think Deeper with Retrofitted Recurrence",
+  arXiv:2511.07384
