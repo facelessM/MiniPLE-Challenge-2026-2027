@@ -39,7 +39,10 @@ def read_sheet(path: Path, expected_codes: set[str]) -> dict[str, dict[str, int]
                 errors.append(f"{path.name} row {row_idx} ({code}): missing '{name}'")
                 continue
             try:
-                val = int(str(raw).strip())
+                fval = float(str(raw).strip())
+                if not fval.is_integer():
+                    raise ValueError
+                val = int(fval)
             except ValueError:
                 errors.append(f"{path.name} row {row_idx} ({code}): invalid '{name}'={raw!r}")
                 continue
