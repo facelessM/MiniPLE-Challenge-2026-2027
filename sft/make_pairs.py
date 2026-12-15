@@ -211,7 +211,8 @@ def deletion_pair(kind: str, question: str, answer: str, rng: random.Random, pre
             shorter = without_span(answer, spans[rng.choice(sentence_of(word))])
             return {"w": word, "n": occurrences(word, answer)}, answer, shorter
         pool = [w for w in content_words(answer)
-                if keyword_counts(w, answer) == (1, 1) and not question.lower().count(w)]
+                if keyword_counts(w, answer) == (1, 1) and not question.lower().count(w)
+                and sentence_of(w)]
         if not pool:
             return None
         word = rng.choice(pool)
