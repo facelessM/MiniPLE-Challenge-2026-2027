@@ -25,7 +25,8 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from model import MiniPLE, MiniPLEConfig
+from model import MiniPLE
+from sft.loop_model import build_model
 from sft.data import ConversationSplit, collate, make_batches
 from train import autocast_context, choose_device, choose_dtype, sha256_file
 
@@ -72,13 +73,10 @@ def split_keys(data_dir: Path, split: str, n: int) -> list[str]:
     return keys
 
 
-def load_model(checkpoint: Path, device) -> tuple[MiniPLE, str]:
+def load_model(checkpoint: Path, device, recurrence: int | None = None) -> tuple[MiniPLE, str]:
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
-    cfg.attn_backend = "flash" if device.type == "cuda" else "sdpa"
-    cfg.gradient_checkpointing = False
-    model = MiniPLE(cfg)
-    model.load_state_dict(state["model"], strict=True)
+    model = build_model(state, attn="flash" if device.type == "cuda" else "sdpa",
+                        recurrence=recurrence)
     base = state.get("sft", {}).get("base_checkpoint_sha256")
     return model.to(device).eval(), base
 
@@ -93,6 +91,7 @@ def main(argv=None):
                         help="Padded tokens per batch; changes speed, not the result beyond rounding")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--dtype", choices=["auto", "bf16", "fp32"], default="auto")
+    parser.add_argument("--recurrence", type=int, help="Passes of a looped checkpoint (default 1)")
     args = parser.parse_args(argv)
     if args.split == "test" and args.out.exists():
         parser.error(f"{args.out} exists; the test split is scored at the end and never overwritten")
@@ -101,7 +100,7 @@ def main(argv=None):
     dtype = choose_dtype(args.dtype, device)
     split = ConversationSplit(args.data_dir, args.split)
     keys = split_keys(args.data_dir, args.split, len(split))
-    model, base_sha = load_model(args.checkpoint, device)
+    model, base_sha = load_model(args.checkpoint, device, args.recurrence)
     sums, counts = conversation_losses(model, split, args.batch_tokens, device, dtype)
     tokens = int(counts.sum())
     loss = float(sums.sum()) / tokens
@@ -113,6 +112,7 @@ def main(argv=None):
         "checkpoint": str(args.checkpoint), "checkpoint_sha256": sha256_file(args.checkpoint),
         "base_checkpoint_sha256": base_sha, "split": args.split,
         "data_manifest_sha256": sha256_file(manifest_path) if manifest_path.exists() else None,
+        "recurrence": getattr(model, "recurrence", None),
         "conversations": len(split), "assistant_tokens": tokens,
         "loss": loss, "perplexity": math.exp(loss),
         "batch_tokens": args.batch_tokens, "device": str(device), "dtype": str(dtype),
