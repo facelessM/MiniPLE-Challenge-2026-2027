@@ -37,7 +37,7 @@
     "optimizer_and_schedule": "Hybrid Muon (lr=8e-5) + AdamW (lr=6e-5, wd=0.0), 3% linear warmup (31 steps) + cosine decay over 1,039 steps (1 epoch), grad_clip=1.0",
     "precision": "bfloat16 (tf32_matmul=false)",
     "eval_grid_tokens": null,
-    "all_attempts_gpu_hours": 9.82
+    "all_attempts_gpu_hours": 11.55
   },
   "evaluation": {
     "final_ce": 3.049382083117962,
@@ -106,6 +106,10 @@
       "runs/final_test/e3_constraints_s1337/heldout_test.json",
       "runs/final_test/e4_smol_smoltalk_s1337/heldout_test.json",
       "runs/final_test/interp_e0_sft_s1337_a0.25/heldout_test.json",
+      "runs/final_test/e6_dpop_lr3x_s1337/ifeval_test.json",
+      "runs/final_test/e6_dpop_lr3x_s1337/heldout_test.json",
+      "runs/final_test/merge_e6_dpop_lr3x_s1337_a0.25/ifeval_test.json",
+      "runs/final_test/merge_e6_dpop_lr3x_s1337_a0.25/heldout_test.json",
       "runs/human_eval/summary.json (e0_sft_s1337 mean 1.009 vs e0_base 0.116, diff +0.893 [0.690, 1.088]; exact 80.6%, kappa 0.634)"
     ],
     "test_set_status": "evaluated_once_on_2026-12-14_after_dev_freeze_per_Amendment_5"
@@ -142,6 +146,6 @@
     "Single seed (1337) for all full runs; results are preliminary.",
     "Cloud GPUs (Modal A10/A10G, and A100-40GB for e5_loop_smol_s1337) used instead of RTX 3090; no speed claims made.",
     "Blind human evaluation (36 prompts, e0_base vs e0_sft_s1337) completed by two scorers (mean 1.009 vs 0.116, kappa 0.634); e3_constraints_s1337 was not separately human-scored.",
-    "Part A fails both pre-registered criteria on dev and test; Part B looped SFT is NO-GO within our ~53M assistant-token budget (hundreds of times smaller than McLeish et al. 2025)."
+    "Part A fails both pre-registered criteria on dev and test; Part B looped SFT is NO-GO within our ~53M assistant-token budget (hundreds of times smaller than McLeish et al. 2025); Part C DPO-Positive (e6_dpop_s1337 and 3x LR rerun e6_dpop_lr3x_s1337) is negative / no information on dev (non-symmetric pair accuracy 57.7% / 60.3% < 75%) and indistinguishable from e3 on test (12.9% vs 12.5%, CI -2.6 to +3.3)."
   ]
 }
