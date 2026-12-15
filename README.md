@@ -196,7 +196,7 @@ TUNED=e0_sft_s1337 bash experiments/e0_interpolate.sh
 
 # Part B: looped SFT (gain 10 on SmolTalk; gain 100 on Smol-SmolTalk)
 SEED=1337 bash experiments/e1_loop_sft.sh
-SEED=1337 bash experiments/e5_loop_smol_sft.sh
+GAIN=100 SEED=1337 bash experiments/e5_loop_smol_sft.sh
 
 # Part C: pairs, DPO-Positive from e3, then the retention merge
 bash experiments/e6_dpop.sh
