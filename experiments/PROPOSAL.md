@@ -342,10 +342,9 @@ models are not scored on test, because that comparison was planned only after GO
 that do not was found on dev, after the scores. On test it is computed with the same definition and reported as a check of that
 observation. It decides nothing.
 
-## Amendment 6, DRAFT: Part C, preference pairs that differ only in the constraint
+## Amendment 6, 15 Dec 2026: Part C, preference pairs that differ only in the constraint
 
-**Status: draft, open for comments. Frozen by the commit that launches the first Part C run.** Written after
-all dev results of Parts A and B and before any test score. Design and reasons: `experiments/PART_C.md`.
+**Status: frozen on 15 Dec 2026, before any Part C run.** Drafted on 14 Dec 2026 after all dev results of Parts A and B and before the Phase 5 test scores of Parts A/B; frozen after building `data/pairs/e6_pairs` (`train.jsonl` SHA256 `e9ea11be…d15d`, `dev.jsonl` SHA256 `2e515b2f…b97e`, 16,000 train / 600 dev pairs, `chosen_longer_share` 50.0% / 50.1%, `missing: {}`, recorded in `experiments/LEDGER.md`). Design and reasons: `experiments/PART_C.md`.
 
 **Why a new part.** Amendment 2 closed plain SFT recipes; this is a different objective, trained on top of the
 best SFT model, so it does not reopen them. Parts A and B and their outcomes do not change.
