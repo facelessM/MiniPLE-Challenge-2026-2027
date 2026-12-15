@@ -9,28 +9,57 @@ model's base abilities. This repository starts from the course starter at commit
 history, so every change we make shows as a diff against it. The course handout is
 kept unchanged in [ASSIGNMENT.md](ASSIGNMENT.md).
 
-| Experiment | What it tests | Status |
-|---|---|---|
-| E0 · base | The untuned 50B model on our evaluation | Code ready, not run yet |
-| E0 · plain SFT | Full fine-tuning on general chat data; the control for every later experiment | Code ready, not run yet |
+## Result in brief
 
-The [experiment ledger](experiments/LEDGER.md) records every run, including failed
-pilots, with its command, seed, tokens, GPU time and result.
+SFT makes the model a far better assistant for people, but it does not make it obey
+checkable constraints, and the base model's IFEval score comes mostly from repeating the
+prompt. All numbers below are one seed (1337), so every result is preliminary.
 
-## Team
+- **Plain SFT fails both pre-registered conditions.** IFEval test strict 6.3% against the
+  base's 20.3% (−14.0 points, 95% CI −19.2 to −9.2), and ARC-Easy −2.31 points.
+- **The base passes by copying.** 44 of its 55 correct test answers repeat the prompt;
+  after SFT, 1 of 17.
+- **Blind human raters prefer SFT.** 1.01 against 0.12 on a 0 to 2 scale (+0.89, CI +0.69
+  to +1.09), agreement 80.6%, Cohen's kappa 0.63, SFT ahead in all six prompt categories.
+- **Constraints written in many wordings are the one change that held on test:** 12.5%,
+  +6.3 over plain SFT (CI +2.6 to +10.0). Still below the base, and ARC-Easy −4.12.
+- **Looped SFT (Part B) and preference pairs (Part C) did not help.** The loop's gate
+  barely opened; the pairs were not learned and the model picked up the shortcut "an
+  edited answer is better".
 
-| Name | Student ID | Email |
-|---|---|---|
-| Özgür Cihan Karahan | 2233702 | karahan.2233702@studenti.uniroma1.it |
-| Gabriele Fiacconi | 2060444 | fiacconi.2060444@studenti.uniroma1.it |
-| Musa Alasgarov | 2242081 | alasgarov.2242081@studenti.uniroma1.it |
-| Baran Berkay Hökelek | 2243542 | hokelek.2243542@studenti.uniroma1.it |
+| Experiment | What it tests | IFEval test strict | Outcome |
+|---|---|---|---|
+| Base | The untuned 50B model | 20.3% | 44 of 55 correct answers copy the prompt |
+| `e0_sft_s1337` | Plain SFT on SmolTalk, the control | 6.3% | Part A fails |
+| `e2_constraints_s1337` | + constraints in our own words, few wordings | 7.4% | Not distinguishable from the control |
+| `e3_constraints_s1337` | + constraints in many wordings | 12.5% | Best trained model; +6.3 over the control |
+| `e4_smol_smoltalk_s1337` | Smol-SmolTalk data | 9.2% | Forgets less, no clear IFEval gain |
+| `interp_e0_sft_s1337_a0.25` | Weights averaged with the base | 15.9% | Retention back, copying back |
+| `e1_loop_s1337`, `e5_loop_smol_s1337` | Layers 5–12 repeated, gated | (dev loss) | No information, then NO-GO |
+| `e6_dpop_lr3x_s1337` | Preference pairs, DPO-Positive from `e3` | 12.9% | Pairs not learned; +0.4 over `e3` |
 
-## Experiment 0: plain SFT
+Runs so far used Modal A10 and A10G GPUs (one A100 run for Part B's gate tests), about
+11.6 GPU-hours in total, failed runs included.
 
-E0 fine-tunes every weight of the 50B model on general chat data and measures what
-changes. Any later idea has to beat this run under the same data, tokens and
-evaluation, so E0 has to be simple and well measured before anything else is added.
+## Where to read more
+
+| File | Contents |
+|---|---|
+| [experiments/PROPOSAL.md](experiments/PROPOSAL.md) | Pre-registration: hypotheses, criteria, and six dated amendments |
+| [experiments/LEDGER.md](experiments/LEDGER.md) | Every run, failed pilots included: command, commit, tokens, GPU-hours, result, decision |
+| [experiments/PART_C.md](experiments/PART_C.md) | Design of Part C: diagnosis, preference pairs, related work |
+| [result.json](result.json) | The course's machine-readable result |
+| [report/](report/) | Report draft (LaTeX, CVPR style) and its figures |
+| [report/presentation/Track_E_Presentation_Team_Gengar.pptx](report/presentation/Track_E_Presentation_Team_Gengar.pptx) | Class presentation, with speaker notes |
+
+The looped model of Part B (`sft/loop_model.py` and its tests) is on the
+[`loop-pilot`](../../tree/loop-pilot) branch.
+
+## Method
+
+The control (E0) fine-tunes every weight of the 50B model on general chat data and
+measures what changes. Every later experiment changes one thing against it, under the
+same data, tokens and evaluation.
 
 ### Chat format
 
@@ -150,7 +179,7 @@ python -m unittest discover -s tests -v
 The 3B pretraining corpus is not needed for Track E. The first IFEval run downloads a
 small NLTK tokenizer (`punkt_tab`) that the task's scoring uses.
 
-## Run Experiment 0
+## Run the experiments
 
 ```bash
 python -m sft.prepare --recipe sft/recipes/e0_smoltalk.json     # once; writes data/sft/e0_smoltalk
@@ -158,6 +187,21 @@ bash experiments/e0_base_eval.sh                                  # untuned base
 RUN=runs/e0_pilot bash experiments/e0_plain_sft.sh --max-steps 20 # memory and speed check
 SEED=1337 bash experiments/e0_plain_sft.sh                        # full run and its evaluation
 SEED=1337 bash experiments/e0_compare.sh                          # base vs SFT, paired, on dev
+
+# Part A recipes (data built with sft.add_constraints / sft.prepare, see each script's header)
+SEED=1337 bash experiments/e2_constraints_sft.sh
+SEED=1337 bash experiments/e3_constraints_sft.sh
+SEED=1337 bash experiments/e4_smol_smoltalk_sft.sh
+TUNED=e0_sft_s1337 bash experiments/e0_interpolate.sh
+
+# Part C: pairs, DPO-Positive from e3, then the retention merge
+bash experiments/e6_dpop.sh
+TUNED=e6_dpop_lr3x_s1337 bash experiments/e6_merge.sh
+
+# Test split, once, and the human-evaluation scores
+bash experiments/final_test.sh
+python experiments/score_human_eval.py runs/human_eval/scorer_1.xlsx runs/human_eval/scorer_2.xlsx \
+    --key runs/human_eval/key.json --out runs/human_eval/summary.json
 ```
 
 The trainer saves its full state to `latest.pt` every 100 steps (`--save-every N`). Add
@@ -190,6 +234,11 @@ stay out of Git.
 | `sft/compare.py`, `sft/check_generation.py` | Paired bootstrap; cached vs plain generation check |
 | `inference.py` | Course generator; we added an optional early stop (`stop_ids`), off by default |
 | `sft/ifeval_split.py`, `sft/ifeval_split.json` | The frozen IFEval dev/test split |
+| `sft/add_constraints.py`, `sft/constraint_wordings.py` | Constraint examples in our own words (experiments 2 and 3) |
+| `sft/leakage.py`, `sft/interpolate.py` | Benchmark and held-out overlap checks; weight averaging with the base |
+| `sft/make_pairs.py`, `sft/dpo.py`, `sft/merge_deltas.py` | Part C: preference pairs, DPO-Positive trainer, retention merge |
+| `sft/ifeval_diagnose.py` | IFEval failures by instruction type, unrequested formats, prompt copies |
+| `report/` | Report draft, figures and the class presentation |
 | `experiments/` | One launch script per experiment, and the ledger |
 | `tests/test_sft_*.py` | CPU checks: masks, shift, padding, accumulation, a short full run |
 | everything else | The course starter, unchanged apart from the moved handout and `inference.py` |
@@ -214,4 +263,10 @@ check that:
 - the raw prompt carries no chat tokens, and answers end at every stop token;
 - the bootstrap gives zero for identical results, weights instructions and tokens
   correctly, and refuses unpaired files;
-- (CUDA only, skipped on CPU) the early stop keeps every token before the stop.
+- (CUDA only, skipped on CPU) the early stop keeps every token before the stop;
+- every preference pair is valid under two ways of counting, kinds are even and the
+  preferred answer is the longer one in half the pairs;
+- the DPO log-probabilities equal those from the model's own logits, the loss is log 2
+  at the reference, and a short run learns its pairs;
+- the retention merge gives back the tuned model at a = 1 and checks the lineage of all
+  three checkpoints.
