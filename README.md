@@ -52,8 +52,8 @@ Runs so far used Modal A10 and A10G GPUs (one A100 run for Part B's gate tests),
 | [report/](report/) | Report draft (LaTeX, CVPR style) and its figures |
 | [report/presentation/Track_E_Presentation_Team_Gengar.pptx](report/presentation/Track_E_Presentation_Team_Gengar.pptx) | Class presentation, with speaker notes |
 
-The looped model of Part B (`sft/loop_model.py` and its tests) is on the
-[`loop-pilot`](../../tree/loop-pilot) branch.
+The looped model of Part B is in `sft/loop_model.py`, with its options in `sft/train.py`
+(`--loop-r`, `--loop-gain`, `--loop-layers`) and its tests in `tests/test_sft_loop.py`.
 
 ## Method
 
@@ -194,6 +194,10 @@ SEED=1337 bash experiments/e3_constraints_sft.sh
 SEED=1337 bash experiments/e4_smol_smoltalk_sft.sh
 TUNED=e0_sft_s1337 bash experiments/e0_interpolate.sh
 
+# Part B: looped SFT (gain 10 on SmolTalk; gain 100 on Smol-SmolTalk)
+SEED=1337 bash experiments/e1_loop_sft.sh
+SEED=1337 bash experiments/e5_loop_smol_sft.sh
+
 # Part C: pairs, DPO-Positive from e3, then the retention merge
 bash experiments/e6_dpop.sh
 TUNED=e6_dpop_lr3x_s1337 bash experiments/e6_merge.sh
@@ -236,6 +240,7 @@ stay out of Git.
 | `sft/ifeval_split.py`, `sft/ifeval_split.json` | The frozen IFEval dev/test split |
 | `sft/add_constraints.py`, `sft/constraint_wordings.py` | Constraint examples in our own words (experiments 2 and 3) |
 | `sft/leakage.py`, `sft/interpolate.py` | Benchmark and held-out overlap checks; weight averaging with the base |
+| `sft/loop_model.py` | Part B: gated recurrent block over layers 5–12, recurrence schedule |
 | `sft/make_pairs.py`, `sft/dpo.py`, `sft/merge_deltas.py` | Part C: preference pairs, DPO-Positive trainer, retention merge |
 | `sft/ifeval_diagnose.py` | IFEval failures by instruction type, unrequested formats, prompt copies |
 | `report/` | Report draft, figures and the class presentation |
