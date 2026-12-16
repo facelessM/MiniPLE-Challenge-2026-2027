@@ -399,3 +399,33 @@ with the copy split of Amendment 5.
 one restart with the same settings; nothing else is changed after launch. If criterion 1 fails, Part C is reported as negative.
 
 **Outcome, 15 Dec 2026.** **Negative / no information.** *`e6_dpop_s1337` (AdamW 6e-6 / Muon 8e-6):* non-symmetric dev pair accuracy 57.7% (< 75%, **no information**; edit 79.2%, deletion 46.0%, symmetric 42.5%); IFEval dev strict 10.4% (`e3` 9.3%, +1.1 pp, 95% CI -2.6 to +4.8). *Single allowed 3× LR rerun `e6_dpop_lr3x_s1337` (1.8e-5 / 2.4e-5):* non-symmetric dev pair accuracy 60.3% (still < 75%), symmetric 30.1% (< 90%), unrequested formats 17/270 (> 15), IFEval dev strict 10.4% (+1.1 pp vs `e3`, CI -2.2 to +4.4; covered instructions 70/292 vs 63, not covered 18/122 unchanged). Criteria 1 and 3 fail. *Retention step (`e6_merge.sh` on `e6_dpop_lr3x_s1337`):* criterion 2 passes for $a = 0.25$ (ARC-Easy -0.79, IFEval dev 14.4%, 16 own + 23 copied) and $a = 0.50$ (ARC-Easy -1.55, 11.5%, 24 own + 7 copied); the rule selects $a = 0.25$. *Test split (once):* `e6_dpop_lr3x_s1337` 12.9% (34 own + 1 copied; +0.4 pp vs `e3`, CI -2.6 to +3.3; non-copied vs base +8.5 pp, CI +3.7 to +13.3); `merge_e6_dpop_lr3x_s1337_a0.25` 15.1% (15 own + 26 copied; -5.2 pp vs base, CI -10.0 to -0.4). Full numbers in `experiments/LEDGER.md`.
+
+## Amendment 7, 16 Dec 2026: the final runs again on an RTX 3090
+
+**Written before any run on the 3090.** The protocol names one RTX 3090 (`docs/PROTOCOL.md`), and the course asks for the
+final run on that card. All runs so far used Modal A10 and A10G cards (one A100 for Part B's gate tests). Both the A10 and the
+3090 have 24 GB, so the micro-batch and accumulation settings do not change.
+
+**What runs** (`experiments/final_3090.sh`, one rented RTX 3090 on Vast.ai):
+
+- `e0_base_3090`: generation check, IFEval dev and the four benchmarks of the base, so the retention rule and the copy split
+  are read against a base scored on the same card.
+- `e0_sft_s1337_3090` and `e3_constraints_s1337_3090`: the control and our final model, trained again with the same data,
+  seed and settings as `e0_sft_s1337` and `e3_constraints_s1337`, then scored on dev by the same scripts.
+- The test splits of Amendment 5 (271 IFEval prompts, 992 conversations), scored once for these three models.
+
+Nothing else is repeated. The other models of Parts A, B and C were decisions taken on dev and stay reported from their
+A10 runs, with the card named.
+
+**What changes.** Only the card and the software versions it brings. The data are rebuilt by the same deterministic scripts;
+the token counts of the two trainings must match the ledger (61,570,742 / 54,323,681 and 62,956,191 / 54,756,805). If they do
+not, the run is stopped and reported. Training on a different card is not bitwise reproducible, so the weights and scores will
+differ a little from the A10 runs.
+
+**How it is read.** No decision of Parts A, B or C changes and no model is chosen from these runs: `e3` stays the reported model.
+We report the 3090 numbers next to the A10 numbers, and check whether the main comparisons keep their sign and whether their
+95% paired bootstrap intervals exclude 0: control against base, and `e3` against control, on IFEval test strict (prompt level).
+If a comparison changes sign or its interval now includes 0, we say so and give both results; we do not choose between them.
+
+**Stopping rule.** One run of the script. A crash or a lost instance allows a restart with `--resume`, which the script does
+by itself; nothing is changed after launch.
