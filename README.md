@@ -26,6 +26,10 @@ prompt. All numbers below are one seed (1337), so every result is preliminary.
 - **Looped SFT (Part B) and preference pairs (Part C) did not help.** The loop's gate
   barely opened; the pairs were not learned and the model picked up the shortcut "an
   edited answer is better".
+- **The final runs hold on the course's RTX 3090.** Base, control and `e3` retrained and
+  scored again on one RTX 3090 (Amendment 7): `e3` 12.5% against the control's 5.2%, +7.4
+  (CI +3.3 to +11.4). The submitted model in [result.json](result.json) is this 3090 run,
+  `e3_constraints_s1337_3090`.
 
 | Experiment | What it tests | IFEval test strict | Outcome |
 |---|---|---|---|
