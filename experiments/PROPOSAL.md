@@ -429,3 +429,24 @@ If a comparison changes sign or its interval now includes 0, we say so and give 
 
 **Stopping rule.** One run of the script. A crash or a lost instance allows a restart with `--resume`, which the script does
 by itself; nothing is changed after launch.
+
+## Amendment 8, 16 Dec 2026: a second training seed for the control and e3
+
+**Written while the runs of Amendment 7 were going, before any run with seed 1338.** Every result so far comes from one
+training seed. The paired bootstrap intervals cover the choice of prompts, not the randomness of training, so the main
+positive result of Part A, `e3` above the control on IFEval test (+6.3 points), has not been checked against it. The
+pilot of the original plan already named seed 1338 as the second seed; it was never run.
+
+**What runs** (`experiments/seed2_3090.sh`, same RTX 3090 and software as Amendment 7): `e0_sft_s1338_3090` and
+`e3_constraints_s1338_3090`, the same data and settings as their seed-1337 runs. The model starts from the base weights and
+has no dropout, so the seed changes only the order of the batches. Each run is scored on dev by the usual scripts, then both
+are scored once on the test splits of Amendment 5. The base is not scored again: its seed-1337 scores on the 3090 are the
+reference.
+
+**How it is read.** Main check: IFEval test strict (prompt level), `e3` minus control at seed 1338, with the paired bootstrap
+95% CI. If its lower bound is above 0, we report the gain of `e3` as holding for both training seeds. If it is not, we report
+the gain as dependent on the training seed and give both results. We also report the mean of the two seeds and the
+seed-to-seed difference of each model on IFEval dev and test, dev loss and the four benchmarks. No decision of Parts A, B or C
+changes and no model is chosen from these runs.
+
+**Stopping rule.** One run of the script; a crash or a lost instance allows a restart with the same command, which resumes.
