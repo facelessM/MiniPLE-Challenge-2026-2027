@@ -38,8 +38,10 @@ prompt. All numbers below are one seed (1337), so every result is preliminary.
 | `e1_loop_s1337`, `e5_loop_smol_s1337` | Layers 5–12 repeated, gated | (dev loss) | No information, then NO-GO |
 | `e6_dpop_lr3x_s1337` | Preference pairs, DPO-Positive from `e3` | 12.9% | Pairs not learned; +0.4 over `e3` |
 
-Runs so far used Modal A10 and A10G GPUs (one A100 run for Part B's gate tests), about
-11.6 GPU-hours in total, failed runs included.
+Exploration ran on Modal A10 and A10G GPUs (one A100 run for Part B's gate tests), about
+11.6 GPU-hours in total, failed runs included. The final runs (base, control and `e3`) were then repeated on
+one RTX 3090, as the course asks (Amendment 7): the same tokens, the same losses, and both main comparisons hold
+(`e3` against the control +7.4 points on IFEval test, CI +3.3 to +11.4). A second training seed is in Amendment 8.
 
 ## Where to read more
 

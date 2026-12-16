@@ -430,6 +430,14 @@ If a comparison changes sign or its interval now includes 0, we say so and give 
 **Stopping rule.** One run of the script. A crash or a lost instance allows a restart with `--resume`, which the script does
 by itself; nothing is changed after launch.
 
+**Outcome, 16 Dec 2026.** **Both comparisons hold on the 3090.** The script ran once without interruption (commit 02843ba,
+after pinning `tokenizers<1.0`, see the ledger). Training saw exactly the same tokens as on Modal, and dev, L2 and test losses
+match to the fourth decimal. IFEval test strict: base 22.1%, control 5.2%, `e3` 12.5% (Modal 20.3%, 6.3%, 12.5%). Control
+against base -17.0 points (95% CI -22.1 to -12.2); `e3` against control +7.4 points (CI +3.3 to +11.4). The few prompts that
+change between cards come from greedy decoding: near-ties of BF16 logits break differently (the generation check shows gaps of
+0 to 0.25 at logits around 32). Retention fails as on Modal: ARC-Easy -2.48 (control) and -4.38 (`e3`) against the 3090 base.
+Full numbers in `experiments/LEDGER.md`.
+
 ## Amendment 8, 16 Dec 2026: a second training seed for the control and e3
 
 **Written while the runs of Amendment 7 were going, before any run with seed 1338.** Every result so far comes from one
