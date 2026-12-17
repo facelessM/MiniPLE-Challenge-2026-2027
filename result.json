@@ -37,7 +37,7 @@
     "optimizer_and_schedule": "Hybrid Muon (lr=8e-5) + AdamW (lr=6e-5, wd=0.0), 3% linear warmup (31 steps), then linear decay to 0 over 1,039 steps (1 epoch), grad_clip=1.0",
     "precision": "bfloat16 (tf32_matmul=false)",
     "eval_grid_tokens": null,
-    "all_attempts_gpu_hours": 13.53
+    "all_attempts_gpu_hours": 15.9
   },
   "evaluation": {
     "final_ce": 3.0492639988660812,
@@ -156,7 +156,7 @@
     "Leakage checks (sft/leakage.py): zero 8-gram overlap with IFEval, zero 5-gram overlap for synthetic constraint templates"
   ],
   "limitations": [
-    "One training seed (1337) for every completed run; a second seed (1338) of the control and e3 is in Amendment 8. Results are preliminary.",
+    "Two training seeds only for the control and e3 (1337 and 1338, Amendment 8; e3 beats the control at both, +7.4 and +4.8 points on IFEval test); every other run used seed 1337. Results are preliminary.",
     "Exploration ran on cloud GPUs (Modal A10/A10G, and an A100-40GB for e5_loop_smol_s1337). Only the final base, control and e3 were repeated on the RTX 3090 (Amendment 7): same training tokens, losses equal to the fourth decimal, IFEval test e3 vs control +7.4 points (CI +3.3 to +11.4; Modal +6.3, CI +2.6 to +10.0). No speed claims are made.",
     "Blind human evaluation (36 prompts, e0_base vs e0_sft_s1337) completed by two scorers (mean 1.009 vs 0.116, kappa 0.634); e3_constraints_s1337 was not separately human-scored.",
     "Part A fails both pre-registered criteria on dev and test; Part B looped SFT is NO-GO within our ~53M assistant-token budget (hundreds of times smaller than McLeish et al. 2025); Part C DPO-Positive (e6_dpop_s1337 and 3x LR rerun e6_dpop_lr3x_s1337) is negative / no information on dev (non-symmetric pair accuracy 57.7% / 60.3% < 75%) and indistinguishable from e3 on test (12.9% vs 12.5%, CI -2.6 to +3.3)."

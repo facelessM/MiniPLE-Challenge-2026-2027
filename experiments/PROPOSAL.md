@@ -458,3 +458,10 @@ seed-to-seed difference of each model on IFEval dev and test, dev loss and the f
 changes and no model is chosen from these runs.
 
 **Stopping rule.** One run of the script; a crash or a lost instance allows a restart with the same command, which resumes.
+
+**Outcome, 17 Dec 2026.** **The gain of `e3` holds for both training seeds.** At seed 1338, IFEval test strict: control
+7.7%, `e3` 12.5%; `e3` against control +4.8 points (95% CI +0.7 to +8.9), so the lower bound is above 0. At seed 1337 on the
+same card it was +7.4 (CI +3.3 to +11.4). `e3` scored 12.5% at both seeds; the control moved from 5.2% to 7.7%. Averaged over
+the two seeds, `e3` beats the control by +6.1 points (CI +2.6 to +9.6). Dev loss changed by at most 0.0005 between seeds, and
+the retention failure is the same: ARC-Easy -2.99 (control) and -4.42 (`e3`) against the 3090 base. Two seeds give a sign check,
+not a variance estimate. Full numbers in `experiments/LEDGER.md`.

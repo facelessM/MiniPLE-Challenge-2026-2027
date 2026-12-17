@@ -29,7 +29,7 @@ prompt. All numbers below are one seed (1337), so every result is preliminary.
 - **The final runs hold on the course's RTX 3090.** Base, control and `e3` retrained and
   scored again on one RTX 3090 (Amendment 7): `e3` 12.5% against the control's 5.2%, +7.4
   (CI +3.3 to +11.4). The submitted model in [result.json](result.json) is this 3090 run,
-  `e3_constraints_s1337_3090`.
+  `e3_constraints_s1337_3090`. With a second training seed the gain is +4.8 (CI +0.7 to +8.9).
 
 | Experiment | What it tests | IFEval test strict | Outcome |
 |---|---|---|---|
@@ -45,7 +45,8 @@ prompt. All numbers below are one seed (1337), so every result is preliminary.
 Exploration ran on Modal A10 and A10G GPUs (one A100 run for Part B's gate tests), about
 11.6 GPU-hours in total, failed runs included. The final runs (base, control and `e3`) were then repeated on
 one RTX 3090, as the course asks (Amendment 7): the same tokens, the same losses, and both main comparisons hold
-(`e3` against the control +7.4 points on IFEval test, CI +3.3 to +11.4). A second training seed is in Amendment 8.
+(`e3` against the control +7.4 points on IFEval test, CI +3.3 to +11.4). A second training seed (Amendment 8)
+gives +4.8 (CI +0.7 to +8.9). About 15.9 GPU-hours in all.
 
 ## Where to read more
 
