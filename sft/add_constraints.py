@@ -2,11 +2,8 @@
 
     python -m sft.add_constraints --source data/sft/e0_smoltalk --out-dir data/sft/e2_constraints
 
-Plain SFT taught the model to chat but not to respect constraints. SmolTalk's
-constraint subset cannot be used: it repeats the sentences with which IFEval,
-our benchmark, states its constraints, and docs/TRACKS.md keeps evaluation
-templates out of the tuning data. So this script builds the examples from the
-conversations we already train on:
+SmolTalk's own constraint subset repeats IFEval's sentences, so we build the
+examples from the conversations we already train on:
 
 * some constraints describe what an answer already does ("stay under 120 words"
   next to a 110-word answer), so the answer does not change;

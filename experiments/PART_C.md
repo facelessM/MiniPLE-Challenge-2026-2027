@@ -1,8 +1,8 @@
 # Part C: preference pairs that differ only in the constraint
 
-**Status: DRAFT for the team; code ready on the `part-c` branch.** This note explains the design of Part C, the work it builds on, and the risks
-we checked. What we commit to (hypotheses, criteria, stopping rule) is in Amendment 6 of
-`experiments/PROPOSAL.md`, frozen by the commit that launches the first Part C run.
+**Status: done.** This note explains the design of Part C, the work it builds on, and the risks we checked before
+running it. The hypotheses, criteria and stopping rule are in Amendment 6 of `experiments/PROPOSAL.md`; the outcome is at
+the end of that amendment and in `experiments/LEDGER.md`.
 
 ## 1. Where we stand
 
@@ -16,7 +16,7 @@ we checked. What we commit to (hypotheses, criteria, stopping rule) is in Amendm
 | Interpolation a = 0.25 | 13.3% | 10 | -0.08 | 1.6517 |
 
 Parts A and B are closed: plain SFT fails both conditions on dev, and the looped model is NO-GO. The test split
-has not been scored.
+had not been scored when this note was written.
 
 ## 2. Why the runs failed
 

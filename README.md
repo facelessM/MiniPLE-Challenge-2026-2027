@@ -52,12 +52,12 @@ gives +4.8 (CI +0.7 to +8.9). About 15.9 GPU-hours in all.
 
 | File | Contents |
 |---|---|
-| [experiments/PROPOSAL.md](experiments/PROPOSAL.md) | Pre-registration: hypotheses, criteria, and six dated amendments |
+| [experiments/PROPOSAL.md](experiments/PROPOSAL.md) | Pre-registration: hypotheses, criteria, and eight dated amendments |
 | [experiments/LEDGER.md](experiments/LEDGER.md) | Every run, failed pilots included: command, commit, tokens, GPU-hours, result, decision |
 | [experiments/PART_C.md](experiments/PART_C.md) | Design of Part C: diagnosis, preference pairs, related work |
 | [result.json](result.json) | The course's machine-readable result |
-| [report/](report/) | Report draft (LaTeX, CVPR style) and its figures |
-| [report/presentation/Track_E_Presentation_Team_Gengar.pptx](report/presentation/Track_E_Presentation_Team_Gengar.pptx) | Class presentation, with speaker notes |
+| [report/](report/) | Report (LaTeX, CVPR style, `main.pdf`) and its figures |
+| [report/presentation/Track_E_Presentation.pptx](report/presentation/Track_E_Presentation.pptx) | Class presentation (17 Dec 2026), with speaker notes |
 
 The looped model of Part B is in `sft/loop_model.py`, with its options in `sft/train.py`
 (`--loop-r`, `--loop-gain`, `--loop-layers`) and its tests in `tests/test_sft_loop.py`.
@@ -211,6 +211,10 @@ TUNED=e6_dpop_lr3x_s1337 bash experiments/e6_merge.sh
 
 # Test split, once, and the human-evaluation scores
 bash experiments/final_test.sh
+
+# Final runs on one RTX 3090 (Amendments 7 and 8), after cloud_setup/setup_vast.sh
+bash experiments/final_3090.sh 2>&1 | tee -a runs/final_3090.log
+bash experiments/seed2_3090.sh 2>&1 | tee -a runs/seed2_3090.log
 python experiments/score_human_eval.py runs/human_eval/scorer_1.xlsx runs/human_eval/scorer_2.xlsx \
     --key runs/human_eval/key.json --out runs/human_eval/summary.json
 ```
@@ -250,8 +254,9 @@ stay out of Git.
 | `sft/loop_model.py` | Part B: gated recurrent block over layers 5–12, recurrence schedule |
 | `sft/make_pairs.py`, `sft/dpo.py`, `sft/merge_deltas.py` | Part C: preference pairs, DPO-Positive trainer, retention merge |
 | `sft/ifeval_diagnose.py` | IFEval failures by instruction type, unrequested formats, prompt copies |
-| `report/` | Report draft, figures and the class presentation |
+| `report/` | Report, figures and the class presentation |
 | `experiments/` | One launch script per experiment, and the ledger |
+| `cloud_setup/` | Modal (exploration) and Vast.ai RTX 3090 (final runs) setup |
 | `tests/test_sft_*.py` | CPU checks: masks, shift, padding, accumulation, a short full run |
 | everything else | The course starter, unchanged apart from the moved handout and `inference.py` |
 
@@ -281,4 +286,6 @@ check that:
 - the DPO log-probabilities equal those from the model's own logits, the loss is log 2
   at the reference, and a short run learns its pairs;
 - the retention merge gives back the tuned model at a = 1 and checks the lineage of all
-  three checkpoints.
+  three checkpoints;
+- with the gate closed the looped model gives the base model's outputs for every r, only
+  the gate is new, and the looped model stays causal.

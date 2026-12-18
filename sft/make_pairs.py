@@ -2,39 +2,24 @@
 
     python -m sft.make_pairs --source data/sft/e0_smoltalk --out-dir data/pairs/e6_pairs
 
-Each pair is one user turn and two answers. The answers are the original
-SmolTalk answer and a copy changed in one way:
+Each pair is one user turn and two answers: the original SmolTalk answer and a
+copy changed in one way.
 
-* edit pairs: the copy is edited (small letters, capitals, no commas, a closing
-  line, quotation marks, a P.S., highlighted words) and the request asks for
-  that edit, so the edited answer is preferred;
-* near misses: for quotation marks, small letters and capitals, half of the
-  edit pairs set the edited answer against one that is edited only in part
-  (opening quotation mark only, a few capitals left, the last paragraph not in
-  capitals). On IFEval dev this is how experiment 3 fails these kinds: it
-  opens the quotation mark in 25 of 26 answers and closes it in 6;
-* symmetric pairs: the same edits, with no constraint in the request, so the
-  original is preferred and "always edit" is not a solution;
-* deletion pairs: the copy lacks a sentence, a bullet or a paragraph break, and
-  the constraint (include or avoid a word, a word count, a sentence count...)
-  decides which of the two answers is preferred;
-* double pairs: two constraints, and the other answer breaks exactly one.
+* edit: the copy is edited (small letters, capitals, no commas, a closing line,
+  quotation marks, a P.S., highlighted words) and the request asks for it;
+* near miss: the edit is done only in part (opening quotation mark only, a few
+  capitals left), the way e3 fails these kinds on IFEval dev;
+* symmetric: the same edits with no constraint, so the original wins and
+  "always edit" is not a solution;
+* deletion: the copy lacks a sentence, a bullet or a paragraph break, and the
+  constraint decides which answer wins;
+* double: two constraints, and the other answer breaks exactly one.
 
-Only the first user turn of a conversation is used, and every conversation gives
-at most one pair. A constraint is accepted only when the preferred answer meets
-it and the other answer clearly breaks it, under our counters and under a
-second, IFEval-like way of counting (words as \\w+ runs, keywords as substrings,
-bullets as lines starting with "*" or "-"). Count constraints need a margin on
-both sides, so a pair cannot flip between two ways of counting.
-
-The kinds are drawn so that each has the same number of pairs. Where a pair can go
-either way (symmetric or not, which count a bullet or paragraph constraint names,
-which constraint a double pair breaks), the choice keeps the preferred answer the
-longer one in half of the pairs: DPO is known to learn "longer is better" otherwise.
-
-Constraint sentences come from sft/constraint_wordings.py, the wordings of
-experiment 3, with the same IFEval filters: no sentence shares 5 words with an
-IFEval prompt and no user turn shares 8.
+A pair is kept only if the preferred answer meets the constraint and the other
+clearly breaks it under two ways of counting (ours and an IFEval-like one).
+Kinds get the same number of pairs, and the preferred answer is the longer one
+in half of them, since DPO otherwise learns "longer is better". Constraint
+sentences come from sft/constraint_wordings.py, with the IFEval filters of e3.
 """
 from __future__ import annotations
 
