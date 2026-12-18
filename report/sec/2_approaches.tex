@@ -1,19 +1,21 @@
 \section{Evaluated Approaches}
 \label{sec:approaches}
 
-\textbf{Pipeline.} A conversation is serialized with the role tokens already in the frozen tokenizer. Only the assistant's words and its end token carry loss. We train all parameters with a fresh Muon + AdamW optimizer for one epoch (1,018 steps, 54.3M assistant tokens in the control), seed 1337. Masks and target shift passed unit tests and an overfitting test on 8 conversations.
+\textbf{Pipeline.} A conversation is serialized with the role tokens already in the frozen tokenizer, and only the assistant's words and its end token carry loss. We train all parameters with a fresh Muon~\cite{jordan2024muon} + AdamW optimizer for one epoch (1,018 steps, 54.3M assistant tokens in the control), seed 1337.
 
-\textbf{Evaluation.} IFEval~\cite{zhou2023ifeval} checks constraints such as ``no commas'' by program. We froze a split of 270 development and 271 test prompts and report strict prompt-level accuracy with greedy decoding. Knowledge is measured on HellaSwag~\cite{zellers2019hellaswag}, PIQA~\cite{bisk2020piqa} and ARC~\cite{clark2018arc}. SFT succeeds if IFEval rises above the base (paired bootstrap 95\% CI above 0) and no benchmark loses more than 2 points.
+\textbf{Evaluation.} IFEval~\cite{zhou2023ifeval} checks constraints such as ``no commas'' by program. We froze a split of 270 development and 271 test prompts and report strict prompt-level accuracy with greedy decoding. Knowledge is measured on HellaSwag~\cite{zellers2019hellaswag}, PIQA~\cite{bisk2020piqa} and ARC~\cite{clark2018arc}. SFT succeeds if IFEval rises above the base (paired bootstrap 95\% CI above 0) and no benchmark loses more than 2 points. Decisions used dev; test was scored once, at the end. Two of us also rated 36 pre-registered prompts blind (0--2: following, correctness, readability).
 
-\textbf{Learning rate.} Of four rates, dev loss preferred the highest, but $1.8{\times}10^{-4}$ already cost 3.2 points on ARC-Easy after 150 steps. We took $6{\times}10^{-5}$, which had lost 1.9. That check was too short: the full run exceeded the limit.
+\textbf{Learning rate.} Dev loss preferred the highest of four rates, but $1.8{\times}10^{-4}$ cost 3.2 points on ARC-Easy after 150 steps. We took $6{\times}10^{-5}$ ($-1.9$); the full run still exceeded the limit.
 
-\textbf{SFT recipes.} Each one answers a failure of the previous.
+\textbf{Part A: SFT recipes,} each answering a failure of the previous:
 \begin{itemize}
 \item \emph{Control}: 48k conversations from SmolTalk~\cite{benallal2025smollm2}, without its constraint subset, which repeats IFEval's wording.
-\item \emph{+ constraints}: the same conversations, with constraints we wrote added to half of the user turns.
+\item \emph{+ constraints}: the same conversations, with constraints we wrote added to half of the user turns, two to four fixed sentences per kind.
 \item \emph{+ varied wording}: many phrasings per constraint and four more kinds.
-\item \emph{Smol-SmolTalk}: the version made for models below 1B parameters, which we should have used from the start. It breaks our own stopping rule, so we label it exploratory.
+\item \emph{Smol-SmolTalk}: the version made for models below 1B parameters, a declared exception to our stopping rule.
 \item \emph{Interpolation}~\cite{wortsman2022robust}: $(1-a)\,\theta_{\text{base}} + a\,\theta_{\text{control}}$, with no training.
 \end{itemize}
 
-\textbf{Looped SFT.} Layers 5--12 run $r$ times. Each extra pass updates the state as $s \leftarrow s + g\,(R(s+e) - s)$, where $R$ is the block, $e$ its first input and $g = k\,\gamma$ a gate of 640 parameters that starts at 0, so training starts from exactly the base model. In training $r$ is drawn from 1--4. At $r=2$ the model applies $1.44\times$ as many layers. Looping succeeds if the dev loss at $r=2$ beats both the control and $r=1$ by more than 0.01 nats. If the mean $|g|$ stays below 0.01, the run carries \emph{no information}, because the loop was never used.
+\textbf{Part B: looped SFT.} Layers 5--12 run $r$ times. Each extra pass updates the state as $s \leftarrow s + g\,(R(s+e) - s)$, where $R$ is the block, $e$ its first input and $g = k\,\gamma$ a gate of 640 parameters that starts at 0, so training starts from exactly the base model. A fixed gain $k$ lets the gate move at our small learning rate; $r$ is drawn from 1--4. Looping succeeds if the dev loss at $r=2$ beats both the control and $r=1$ by more than 0.01 nats. A mean $|g|$ below 0.01 means \emph{no information}: the loop was never used.
+
+\textbf{Part C: preference pairs.} SFT shows answers that are right for their request, never the same answer being wrong under another request. We built 16,000 pairs: two answers to one prompt that differ only in what one constraint asks, plus symmetric pairs where nothing is asked and the plain answer wins, so ``always format'' is not a solution. The preferred answer is the longer one in half of the pairs. We trained DPO-Positive~\cite{rafailov2023dpo,pal2024smaug} ($\beta=0.1$, $\lambda=50$) for one epoch from the best SFT model. The pairs count as learned if the model prefers the right answer on 75\% of the non-symmetric dev pairs; one rerun at three times the learning rate was allowed.

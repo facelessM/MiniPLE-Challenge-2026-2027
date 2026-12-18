@@ -1,0 +1,58 @@
+[
+  {
+    "model": "Base (50B)",
+    "run": "e0_base",
+    "correct": 55,
+    "correct_repeating_prompt": 44,
+    "correct_not_repeating": 11
+  },
+  {
+    "model": "Interpolated, a=0.25",
+    "run": "interp_e0_sft_s1337_a0.25",
+    "correct": 43,
+    "correct_repeating_prompt": 28,
+    "correct_not_repeating": 15
+  },
+  {
+    "model": "Pairs, merged, a=0.25",
+    "run": "merge_e6_dpop_lr3x_s1337_a0.25",
+    "correct": 41,
+    "correct_repeating_prompt": 26,
+    "correct_not_repeating": 15
+  },
+  {
+    "model": "Control",
+    "run": "e0_sft_s1337",
+    "correct": 17,
+    "correct_repeating_prompt": 1,
+    "correct_not_repeating": 16
+  },
+  {
+    "model": "+ constraints",
+    "run": "e2_constraints_s1337",
+    "correct": 20,
+    "correct_repeating_prompt": 2,
+    "correct_not_repeating": 18
+  },
+  {
+    "model": "Smol-SmolTalk",
+    "run": "e4_smol_smoltalk_s1337",
+    "correct": 25,
+    "correct_repeating_prompt": 2,
+    "correct_not_repeating": 23
+  },
+  {
+    "model": "+ varied wording",
+    "run": "e3_constraints_s1337",
+    "correct": 34,
+    "correct_repeating_prompt": 1,
+    "correct_not_repeating": 33
+  },
+  {
+    "model": "Pairs (DPO-Positive)",
+    "run": "e6_dpop_lr3x_s1337",
+    "correct": 35,
+    "correct_repeating_prompt": 1,
+    "correct_not_repeating": 34
+  }
+]

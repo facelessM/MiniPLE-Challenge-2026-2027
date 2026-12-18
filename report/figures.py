@@ -5,6 +5,9 @@
 ifeval_copies: correct IFEval dev answers, split into answers that repeat the prompt and answers
 that do not. An answer repeats the prompt when it contains at least half of the prompt's 8-word
 sequences. This split was defined after seeing the scores.
+ifeval_copies_test: the same split on the test half, for every model scored there. The counts are
+recomputed from runs/final_test/ when those files are present, otherwise read from
+figures/ifeval_copies_test.json (copied from the final_test rows of experiments/LEDGER.md).
 curves: dev loss during training, with and without the loop, and the mean gate of the looped runs.
 Underlying data: *.json next to the plots.
 """
@@ -79,6 +82,43 @@ def ifeval_copies() -> None:
     figure.savefig(OUT / "ifeval_copies.png", dpi=200, bbox_inches="tight", pad_inches=0.02)
 
 
+TEST_MODELS = [("Base (50B)", "e0_base"), ("Interpolated, a=0.25", "interp_e0_sft_s1337_a0.25"),
+               ("Pairs, merged, a=0.25", "merge_e6_dpop_lr3x_s1337_a0.25"), ("Control", "e0_sft_s1337"),
+               ("+ constraints", "e2_constraints_s1337"), ("Smol-SmolTalk", "e4_smol_smoltalk_s1337"),
+               ("+ varied wording", "e3_constraints_s1337"), ("Pairs (DPO-Positive)", "e6_dpop_lr3x_s1337")]
+
+
+def ifeval_copies_test() -> None:
+    files = [ROOT / f"runs/final_test/{run}/ifeval_test_samples.jsonl" for _, run in TEST_MODELS]
+    if all(f.exists() for f in files):
+        rows = []
+        for (label, run), path in zip(TEST_MODELS, files):
+            correct = [s for s in read(path) if s["prompt_level_strict"]]
+            copied = sum(map(repeats_prompt, correct))
+            rows.append({"model": label, "run": run, "correct": len(correct),
+                         "correct_repeating_prompt": copied, "correct_not_repeating": len(correct) - copied})
+        (OUT / "ifeval_copies_test.json").write_text(json.dumps(rows, indent=2) + "\n")
+    else:
+        rows = json.loads((OUT / "ifeval_copies_test.json").read_text())
+    figure, axis = plt.subplots(figsize=(3.25, 1.75))
+    for y, row in enumerate(rows):
+        own, copied = row["correct_not_repeating"], row["correct_repeating_prompt"]
+        axis.barh(y, own, height=0.62, color=BLUE, edgecolor="white", label="own answer" if y == 0 else None)
+        axis.barh(y, copied, left=own, height=0.62, color=ORANGE, edgecolor="white",
+                  label="repeats the prompt" if y == 0 else None)
+        axis.text(own + copied + 0.8, y, f"{own} + {copied}", va="center", fontsize=7.5)
+    axis.set_yticks(range(len(rows)), [row["model"] for row in rows])
+    axis.invert_yaxis()
+    axis.set_xlim(0, 70)
+    axis.set_xlabel("correct answers out of 271 (IFEval test, strict)", labelpad=2)
+    axis.grid(axis="x", color=GRID, linewidth=0.6)
+    axis.set_axisbelow(True)
+    clean(axis)
+    axis.legend(loc="center right", frameon=False, fontsize=7.5, handlelength=1, borderaxespad=0)
+    figure.savefig(OUT / "ifeval_copies_test.pdf", bbox_inches="tight", pad_inches=0.02)
+    figure.savefig(OUT / "ifeval_copies_test.png", dpi=200, bbox_inches="tight", pad_inches=0.02)
+
+
 def curves() -> None:
     pairs = [("SmolTalk, $k$=10", "e0_sft_s1337", "e1_loop_s1337", BLUE),
              ("Smol-SmolTalk, $k$=100", "e4_smol_smoltalk_s1337", "e5_loop_smol_s1337", ORANGE)]
@@ -121,3 +161,4 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     curves()
     ifeval_copies()
+    ifeval_copies_test()

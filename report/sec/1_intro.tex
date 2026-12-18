@@ -1,8 +1,8 @@
 \section{Introduction}
 \label{sec:intro}
 
-A base model continues text; it does not answer. Track E asks whether SFT can make the supplied MiniPLE model (146,496,016 parameters, 50B pretraining tokens) follow instructions reliably. We chose it because it starts from a trained model: one complete experiment costs about one GPU-hour, so we could test several hypotheses, and it lets us ask a question that needs a pretrained model.
+A base model continues text; it does not answer. Track E asks whether SFT can make the supplied MiniPLE model follow instructions while keeping what it learned in pretraining. We chose it over the scratch-training tracks because one experiment costs about one GPU-hour, so we could test several ideas and repeat the final one.
 
-\textbf{Q1.} Does SFT improve verifiable instruction following without losing knowledge? \textbf{Q2.} McLeish \etal~\cite{mcleish2025retrofitted} make pretrained models loop over their own layers, using tens of billions of tokens. Is SFT alone, with about 60M tokens, enough to make looping useful?
+\textbf{Q1.} Does SFT improve verifiable instruction following without losing knowledge? \textbf{Q2.} McLeish \etal~\cite{mcleish2025retrofitted} add loops to pretrained models with tens of billions of tokens. Is SFT alone, about 60M tokens, enough to make a loop useful? \textbf{Q3.} If SFT fails because it never shows what a constraint changes, do preference pairs that differ only in the constraint fix it?
 
-We wrote criteria, splits and stopping rules before the runs they apply to. Later changes are dated amendments. Every recipe after the first one was decided after seeing earlier development results.
+We wrote criteria, splits and stopping rules before the runs they govern; later changes are eight dated amendments, and every run is in our ledger.

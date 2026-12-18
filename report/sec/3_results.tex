@@ -2,65 +2,51 @@
 \label{sec:results}
 
 \begin{table}[t]
-  \caption{SFT on the development split. Benchmarks: accuracy (\%) for the base, change in points for the others; \textbf{bold} exceeds the 2-point limit. Loss: assistant tokens of the control's dev set. L2: frozen validation loss.}
-  \label{tab:sft}
+  \caption{IFEval prompt-level strict accuracy (\%) on dev and test. Own + copied: correct test answers that do not and do repeat the prompt. Loss: test assistant loss. ARC-E: change against the base on dev (points); \textbf{bold} exceeds the 2-point limit. Bottom: the final runs repeated on one RTX 3090, two training seeds.}
+  \label{tab:results}
   \centering
   \footnotesize
-  \setlength{\tabcolsep}{2.6pt}
-  \begin{tabular}{@{}lccccccc@{}}
+  \setlength{\tabcolsep}{2.4pt}
+  \begin{tabular}{@{}lccccc@{}}
     \toprule
-    Model & IFEval & Loss & L2 & HellaS. & PIQA & ARC-E & ARC-C \\
+    Model & Dev & Test & Own + cop. & Loss & ARC-E \\
     \midrule
-    Base (50B) & 21.9 & 1.879 & 2.800 & 39.10 & 67.63 & 58.16 & 27.90 \\
-    Control & 5.2 & 1.371 & 3.031 & $-$0.26 & $-$0.44 & \textbf{$-$2.31} & $+$0.51 \\
-    + constraints & 6.7 & 1.372 & 3.034 & $-$0.27 & $-$1.03 & \textbf{$-$4.04} & $-$1.11 \\
-    + varied word. & 9.3 & 1.374 & 3.049 & $-$0.10 & $-$0.49 & \textbf{$-$4.12} & 0.00 \\
-    Smol-SmolTalk & 7.8 & 1.392 & 2.976 & $+$0.12 & $-$0.76 & \textbf{$-$2.53} & $-$0.60 \\
-    Interp. $a{=}0.25$ & 13.3 & 1.652 & -- & $+$0.17 & $+$0.05 & $-$0.08 & $+$0.17 \\
+    Base (50B) & 21.9 & 20.3 & 11 + 44 & 1.856 & 58.16 \\
+    Control & 5.2 & 6.3 & 16 + 1 & 1.361 & \textbf{$-$2.31} \\
+    + constraints & 6.7 & 7.4 & 18 + 2 & 1.362 & \textbf{$-$4.04} \\
+    + varied wording & 9.3 & 12.5 & 33 + 1 & 1.364 & \textbf{$-$4.12} \\
+    Smol-SmolTalk & 7.8 & 9.2 & 23 + 2 & 1.379 & \textbf{$-$2.53} \\
+    Interp.\ $a{=}0.25$ & 13.3 & 15.9 & 15 + 28 & 1.634 & $-$0.08 \\
+    Pairs (DPO-P, 3$\times$ LR) & 10.4 & 12.9 & 34 + 1 & 1.368 & \textbf{$-$4.12} \\
+    Pairs merged, $a{=}0.25$ & 14.4 & 15.1 & 15 + 26 & 1.637 & $-$0.79 \\
+    \midrule
+    \multicolumn{6}{@{}l}{\emph{RTX 3090}} \\
+    Base (50B) & 21.5 & 22.1 & 13 + 47 & 1.856 & 58.38 \\
+    Control, seed 1337 & 7.0 & 5.2 & 12 + 2 & 1.362 & \textbf{$-$2.48} \\
+    Control, seed 1338 & 5.9 & 7.7 & 19 + 2 & 1.362 & \textbf{$-$2.99} \\
+    + varied, seed 1337 & 11.9 & 12.5 & 34 + 0 & 1.364 & \textbf{$-$4.38} \\
+    + varied, seed 1338 & 11.5 & 12.5 & 32 + 2 & 1.364 & \textbf{$-$4.42} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\linewidth]{figures/ifeval_copies.pdf}
-  \caption{Correct IFEval answers, split by whether the answer contains at least half of the prompt's 8-word sequences. We defined this split after seeing the scores.}
+  \includegraphics[width=\linewidth]{figures/ifeval_copies_test.pdf}
+  \caption{Correct IFEval test answers, split by whether the answer contains at least half of the prompt's 8-word sequences. We defined this split on dev and registered it before scoring test.}
   \label{fig:copies}
 \end{figure}
 
-\textbf{Q1: SFT fails our criterion} (\cref{tab:sft}). The control is 16.7 points below the base (CI $-21.9$ to $-11.5$). It answers fluently and stops by itself on 187 of 270 prompts (base: 33), but it ignores constraints.
+\textbf{Q1: SFT fails our criterion} (\cref{tab:results}). The control is 14.0 points below the base on test (CI $-19.2$ to $-9.2$) and loses 2.31 points on ARC-Easy. Yet it learns to answer: it ends 201 of 271 test answers by itself (base: 47), and the raters score it 1.01 against 0.12 ($+0.89$, CI $+0.69$ to $+1.09$, $\kappa=0.63$~\cite{cohen1960kappa}), ahead in all six categories. Correctness gains least: the model is fluent but often wrong.
 
-\textbf{The base passes by copying} (\cref{fig:copies}). Asked for a letter in lowercase, the base repeats the lowercase request and passes; the control writes ``Dear friend'' and fails. Without the answers that repeat the prompt, the order reverses: the best recipe is correct on 24 prompts and the base on 8 ($+5.9$ points, CI $+2.2$ to $+10.0$). This analysis is post hoc and does not replace the criterion. It also favours SFT, since a prompt the base copies cannot count for it: on the 60 prompts the base does not copy, the two get 6 and 8 right.
+\textbf{The base passes by copying} (\cref{fig:copies}). Asked for a letter in lowercase, the base repeats the lowercase request and passes; the control writes ``Dear friend'' and fails. 44 of the base's 55 correct test answers repeat the prompt. Counting only the others, the best recipe gets 33 and the base 11 ($+8.1$, CI $+3.7$ to $+12.5$). Copying does not explain everything: on the 67 test prompts the base does not copy, it still solves 11 and our best model 5.
 
-\textbf{Wording matters.} With few phrasings the model learned our sentences, not the constraints: on 20 new questions it used quotation marks 20 times when asked in our words and 11 times in an IFEval-like style. With varied phrasings both were 20, and IFEval rose 4.1 points over the control (CI $+1.1$ to $+7.0$). Constraint kinds we did not teach did not improve.
+\textbf{Wording matters.} With few phrasings the model learned our sentences: on 20 new questions it used quotation marks 20 times when asked in our words, 11 in IFEval's style. With varied phrasings both were 20, and test IFEval rose 6.3 points over the control (CI $+2.6$ to $+10.0$); untaught kinds did not improve. Smol-SmolTalk forgets less but its gain is not distinguishable from 0 ($+3.0$, CI $-0.4$ to $+6.3$). Interpolation restores ARC-Easy, but 28 of its 43 correct test answers are copies.
 
-\textbf{Data and interpolation.} Smol-SmolTalk forgets less (L2) but is not distinguishable from the control on IFEval ($+2.6$, CI $-0.7$ to $+5.9$). Interpolation restores ARC-Easy, but 26 of its 36 correct answers are copies.
+\textbf{Q2: looping did not help.} With $k=10$ the gate stayed at 0.009, so that run carries no information. With $k=100$, chosen in two 150-step tests, the gate opened to 0.019 at step 200 and then shrank to 0.012. At the end the dev loss at $r=2$ equals the plain control's (1.3338): NO-GO. Running the control's block twice without training raises the loss from 1.37 to 1.84: the second pass is foreign to the pretrained layers, and our 53M tokens are hundreds of times fewer than in~\cite{mcleish2025retrofitted}.
 
-\begin{table}[t]
-  \caption{Looped SFT: assistant loss on each run's dev set. The two rows use different data, so compare only within a row.}
-  \label{tab:loop}
-  \centering
-  \footnotesize
-  \setlength{\tabcolsep}{3.5pt}
-  \begin{tabular}{@{}lccccc@{}}
-    \toprule
-    Gate gain $k$ & No loop & $r{=}1$ & $r{=}2$ & $r{=}4$ & mean $|g|$ \\
-    \midrule
-    10 (SmolTalk) & 1.3714 & 1.3714 & 1.3713 & 1.3712 & 0.0089 \\
-    100 (Smol-SmolTalk) & 1.3338 & 1.3342 & 1.3338 & 1.3338 & 0.0124 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\textbf{Q3: the pairs taught a shortcut.} The model preferred the right answer on 57.7\% of the non-symmetric dev pairs, and 60.3\% after the rerun, below our 75\%. Symmetric pairs fell to 30.1\% and unrequested formats rose from 10 to 17 of 270 prompts: the model learned ``format the answer'', not ``format when asked''. On test it is not distinguishable from its starting point ($+0.4$, CI $-2.6$ to $+3.3$). Merging back toward the base passes ARC-Easy again, but 26 of its 41 correct answers are copies.
 
-\textbf{Q2: looping did not help} (\cref{tab:loop,fig:curves}). With $k=10$ the gate stayed below 0.01, so by our rule that run says nothing about looping. We saw this during training and planned a second run, with a gain chosen in two 150-step tests. There the gate opened, yet the loss at $r=2$ equals the control's (difference below 0.0001, CI $-0.0003$ to $+0.0003$). It is below $r=1$ by only 0.0004, against the 0.01 we required. The gate also shrank after step 200, although it was free to grow: training had little use for the extra passes. Repeating the layers of the control without training is harmful (loss 1.84 at $r=2$ and 4.28 at $r=4$).
+\textbf{Final model.} We chose \emph{+ varied wording} on dev, before scoring test. It is the only recipe above the control with an interval above 0, its correct answers are its own, and the pairs add nothing but a shortcut. As the course asks, we retrained the control and this model on one RTX 3090 with the same data and seed (\cref{tab:results}, bottom): same tokens, losses equal to the fourth decimal, and 12.5\% again, $+7.4$ over the control (CI $+3.3$ to $+11.4$); with a second seed, $+4.8$ (CI $+0.7$ to $+8.9$). Answers that change between cards come from BF16 near-ties under greedy decoding. We submit the RTX 3090 run. It does not meet our criterion: below the base on raw IFEval, and $-4.4$ on ARC-Easy.
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/curves.pdf}
-  \caption{Left: the looped runs (dots) follow their plain controls (lines). Right: mean gate; below the dashed line a run carries no information.}
-  \label{fig:curves}
-\end{figure}
-
-\textbf{Final choice.} \TODO{after the test split} If we had to deploy one model, it would be \emph{+ varied wording}: it has the best IFEval score of the trained models and answers instead of copying. It does not meet our criterion, and its cost is 4.1 points on ARC-Easy.
-
-\textbf{Limits.} Every result has one seed and is preliminary. The benchmarks also guided the learning rate. The human evaluation is prepared (36 prompts, blind sheets) but \TODO{not scored}. We used cloud GPUs (A10; A100 for the second looped run) instead of an RTX 3090, so we make no speed claims. All attempts took about \todo{9.3} GPU-hours, failed runs included. A negative loop result holds for our budget, hundreds of times smaller than in~\cite{mcleish2025retrofitted}. Next, we would train the gate with its own learning rate. Code, amendments and the full ledger: \url{https://github.com/facelessM/MiniPLE-Challenge-2026-2027}.
+\textbf{Limits.} Only the final pair has two seeds; the benchmarks also chose the learning rate and $a$; human ratings cover base and control only, by two of us. All attempts took about 15.9 GPU-hours, failures included (exploration on cloud A10s and one A100), so we make no speed claims. Next, we would mix pretraining data into SFT to protect ARC-Easy without bringing copying back. Code, amendments and ledger: \url{https://github.com/facelessM/MiniPLE-Challenge-2026-2027}.
