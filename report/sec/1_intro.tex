@@ -1,7 +1,7 @@
 \section{Introduction}
 \label{sec:intro}
 
-A base model continues text; it does not answer. Track E asks whether SFT can make the supplied MiniPLE model follow instructions while keeping what it learned in pretraining. We chose it over the scratch-training tracks because one experiment costs about one GPU-hour, so we could test several ideas and repeat the final one.
+A base model only continues the text it is given. Track E asks whether SFT can make the supplied MiniPLE model follow instructions while keeping what it learned in pretraining. We chose it over the scratch-training tracks because one experiment costs about one GPU-hour, so we could test several ideas and repeat the final one.
 
 \textbf{Q1.} Does SFT improve verifiable instruction following without losing knowledge? \textbf{Q2.} McLeish \etal~\cite{mcleish2025retrofitted} add loops to pretrained models with tens of billions of tokens. Is SFT alone, about 60M tokens, enough to make a loop useful? \textbf{Q3.} If SFT fails because it never shows what a constraint changes, do preference pairs that differ only in the constraint fix it?
 
