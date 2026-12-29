@@ -1,0 +1,31 @@
+{
+  "checkpoint": "baselines/50b/final_l3_mix.pt",
+  "task": "ifeval",
+  "dataset_revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+  "split": "dev",
+  "split_file": "sft/ifeval_split.json",
+  "split_keys_sha256": "beb1d353dc77e5901dd78f07f54ef91baa3b46b4ce25123274f0ab3f7c05b9c7",
+  "prompts": 270,
+  "limit": null,
+  "prompt_format": "chat",
+  "prompt_format_description": "one user turn in the sft.chat format, greedy decoding",
+  "max_new_tokens": 1280,
+  "generation": {
+    "answers": 270,
+    "stopped": 32,
+    "answer_tokens": 309766
+  },
+  "results": {
+    "name": "ifeval",
+    "alias": "ifeval",
+    "sample_len": 270,
+    "prompt_level_strict_acc,none": 0.21481481481481482,
+    "prompt_level_strict_acc_stderr,none": 0.025040443877000624,
+    "inst_level_strict_acc,none": 0.30917874396135264,
+    "inst_level_strict_acc_stderr,none": "N/A",
+    "prompt_level_loose_acc,none": 0.22592592592592592,
+    "prompt_level_loose_acc_stderr,none": 0.025497532639609497,
+    "inst_level_loose_acc,none": 0.3285024154589372,
+    "inst_level_loose_acc_stderr,none": "N/A"
+  }
+}

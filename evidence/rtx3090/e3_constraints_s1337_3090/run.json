@@ -1,0 +1,112 @@
+{
+  "args": {
+    "data_dir": "data/sft/e3_constraints",
+    "out_dir": "runs/e3_constraints_s1337_3090",
+    "base_checkpoint": "baselines/50b/final_l3_mix.pt",
+    "base_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+    "epochs": 1,
+    "max_steps": null,
+    "micro_tokens": 16384,
+    "accum": 4,
+    "lr": 6e-05,
+    "muon_lr": 8e-05,
+    "weight_decay": 0.0,
+    "warmup_frac": 0.03,
+    "grad_clip": 1.0,
+    "eval_every": 100,
+    "log_every": 10,
+    "save_every": 100,
+    "resume": true,
+    "seed": 1337,
+    "device": "auto",
+    "dtype": "auto",
+    "attn": "auto",
+    "grad_checkpointing": false,
+    "loop_r": 0,
+    "loop_sampling": "uniform",
+    "loop_ramp_frac": 0.25,
+    "loop_layers": "5-12",
+    "loop_gain": 10.0,
+    "loop_eval_r": [
+      1
+    ]
+  },
+  "base_checkpoint_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+  "data_manifest_sha256": "fc79725ba70389000eba2d2a4aa74f94459055fe9fe1757f9cb78bbdc37d252c",
+  "data": {
+    "train": {
+      "conversations": 48022,
+      "tokens": 63004213,
+      "assistant_tokens": 54756805
+    },
+    "dev": {
+      "conversations": 986,
+      "tokens": 1262657,
+      "assistant_tokens": 1110134
+    },
+    "test": {
+      "conversations": 992,
+      "tokens": 1267575,
+      "assistant_tokens": 1117881
+    },
+    "dataset_revision": "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa",
+    "leak_check_revision": "966cd89545d6b6acfd7638bc708b98261ca58e84"
+  },
+  "model_config": {
+    "architecture_version": 2,
+    "vocab_size": 32768,
+    "max_seq_len": 2048,
+    "n_layers": 18,
+    "d_model": 640,
+    "d_ff": 3072,
+    "n_heads": 8,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "local_window": 256,
+    "attention_pattern": "GGLLLGLLLGLLLGLLLG",
+    "global_nope": true,
+    "ple_dim": 64,
+    "dropout": 0.0,
+    "rope_base": 10000.0,
+    "rms_eps": 1e-06,
+    "attn_backend": "auto",
+    "loss_backend": "liger",
+    "ce_chunk_size": 2048,
+    "gradient_checkpointing": false
+  },
+  "loop": null,
+  "parameters": {
+    "total": 146496016,
+    "trainable": 146496016
+  },
+  "schedule": {
+    "total_steps": 1039,
+    "warmup_steps": 31,
+    "micro_batches": 4154,
+    "accum": 4
+  },
+  "source": {
+    "commit": "02843baee7b73bc9e1380af4e67542d839d77336",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.16",
+    "torch": "2.8.0+cu128",
+    "cuda": "12.8",
+    "cudnn": 91002,
+    "flash_attn": "2.8.3.post1",
+    "liger_kernel": "0.8.4",
+    "device": "NVIDIA GeForce RTX 3090",
+    "gpu_name": "NVIDIA GeForce RTX 3090",
+    "gpu_uuid": "GPU-f61dcb2a-cff5-a4ff-4e9f-ff13d783567a",
+    "driver": "615.71.09",
+    "gpu_total_gib": 23.61029052734375,
+    "free_gib_at_start": 22.7069091796875,
+    "dtype": "torch.bfloat16",
+    "tf32_matmul": false,
+    "compile": false,
+    "torch_threads": 64,
+    "omp_num_threads": null,
+    "cuda_visible_devices": null
+  }
+}

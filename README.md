@@ -13,7 +13,8 @@ kept unchanged in [ASSIGNMENT.md](ASSIGNMENT.md).
 
 SFT makes the model a far better assistant for people, but it does not make it obey
 checkable constraints, and the base model's IFEval score comes mostly from repeating the
-prompt. All numbers below are one seed (1337), so every result is preliminary.
+prompt. The Modal exploration runs have one seed (1337) and are preliminary; the final pair
+(control and `e3`) was repeated on an RTX 3090 with two seeds.
 
 - **Plain SFT fails both pre-registered conditions.** IFEval test strict 6.3% against the
   base's 20.3% (−14.0 points, 95% CI −19.2 to −9.2), and ARC-Easy −2.31 points.
@@ -56,8 +57,22 @@ gives +4.8 (CI +0.7 to +8.9). About 15.9 GPU-hours in all.
 | [experiments/LEDGER.md](experiments/LEDGER.md) | Every run, failed pilots included: command, commit, tokens, GPU-hours, result, decision |
 | [experiments/PART_C.md](experiments/PART_C.md) | Design of Part C: diagnosis, preference pairs, related work |
 | [result.json](result.json) | The course's machine-readable result |
+| [evidence/](evidence/) | Raw outputs of the RTX 3090 runs: `run.json`, `metrics.jsonl`, evaluation JSON, logs |
 | [report/](report/) | Report (LaTeX, CVPR style, `main.pdf`) and its figures |
 | [report/presentation/Track_E_Presentation.pptx](report/presentation/Track_E_Presentation.pptx) | Class presentation (17 Dec 2026), with speaker notes |
+
+### Submitted model
+
+`e3_constraints_s1337_3090`, trained on one RTX 3090. `final.pt` is too large for Git and
+is submitted through the course's artifact storage. Its SHA256 is
+`ce42d2ec1b1559c9389a12121b6b620cd66ac90591c7d7a95ed97aada3389e11` (also in
+[result.json](result.json)). To check it and answer the fixed demo prompts (greedy):
+
+```bash
+sha256sum runs/e3_constraints_s1337_3090/final.pt
+python -m sft.sample --checkpoint runs/e3_constraints_s1337_3090/final.pt \
+    --prompts sft/prompts/demo.jsonl --out runs/e3_constraints_s1337_3090/demo_answers.jsonl
+```
 
 The looped model of Part B is in `sft/loop_model.py`, with its options in `sft/train.py`
 (`--loop-r`, `--loop-gain`, `--loop-layers`) and its tests in `tests/test_sft_loop.py`.

@@ -1,0 +1,16 @@
+{
+  "final_dev_loss": 1.373791843214335,
+  "base_dev_loss": 1.87900765320206,
+  "tokens_seen": {
+    "input_tokens": 62956191,
+    "assistant_tokens": 54756805,
+    "padded_tokens": 64483814,
+    "conversations": 48022
+  },
+  "checkpoint": "runs/e3_constraints_s1338_3090/final.pt",
+  "checkpoint_sha256": "3e636f73e8c8e496ae8f0bd0b43facfc61ecbb720ad299ef61d45c39fe6c6307",
+  "elapsed_seconds": 1710.2800669670105,
+  "resumes": [],
+  "peak_allocated_gib": 17.634775638580322,
+  "peak_reserved_gib": 23.125
+}

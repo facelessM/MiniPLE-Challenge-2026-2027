@@ -1,0 +1,31 @@
+{
+  "checkpoint": "runs/e3_constraints_s1338_3090/final.pt",
+  "task": "ifeval",
+  "dataset_revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+  "split": "dev",
+  "split_file": "sft/ifeval_split.json",
+  "split_keys_sha256": "beb1d353dc77e5901dd78f07f54ef91baa3b46b4ce25123274f0ab3f7c05b9c7",
+  "prompts": 270,
+  "limit": null,
+  "prompt_format": "chat",
+  "prompt_format_description": "one user turn in the sft.chat format, greedy decoding",
+  "max_new_tokens": 1280,
+  "generation": {
+    "answers": 270,
+    "stopped": 181,
+    "answer_tokens": 176800
+  },
+  "results": {
+    "name": "ifeval",
+    "alias": "ifeval",
+    "sample_len": 270,
+    "prompt_level_strict_acc,none": 0.11481481481481481,
+    "prompt_level_strict_acc_stderr,none": 0.019437477033668844,
+    "inst_level_strict_acc,none": 0.2222222222222222,
+    "inst_level_strict_acc_stderr,none": "N/A",
+    "prompt_level_loose_acc,none": 0.13333333333333333,
+    "prompt_level_loose_acc_stderr,none": 0.020726180448133902,
+    "inst_level_loose_acc,none": 0.2560386473429952,
+    "inst_level_loose_acc_stderr,none": "N/A"
+  }
+}

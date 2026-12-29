@@ -1,0 +1,16 @@
+{
+  "checkpoint": "baselines/50b/final_l3_mix.pt",
+  "checkpoint_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+  "base_checkpoint_sha256": null,
+  "split": "test",
+  "data_manifest_sha256": "a8c4b559c82575445f048b61235af25118259c3f641318cf1e7cfe9b0dfff71e",
+  "recurrence": null,
+  "conversations": 992,
+  "assistant_tokens": 1117881,
+  "loss": 1.855801205910026,
+  "perplexity": 6.396821369096743,
+  "batch_tokens": 16384,
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "torch_version": "2.8.0+cu128"
+}

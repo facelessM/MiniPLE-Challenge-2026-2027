@@ -1,0 +1,16 @@
+{
+  "checkpoint": "runs/e3_constraints_s1337_3090/final.pt",
+  "checkpoint_sha256": "ce42d2ec1b1559c9389a12121b6b620cd66ac90591c7d7a95ed97aada3389e11",
+  "base_checkpoint_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+  "split": "dev",
+  "data_manifest_sha256": "fc79725ba70389000eba2d2a4aa74f94459055fe9fe1757f9cb78bbdc37d252c",
+  "recurrence": null,
+  "conversations": 986,
+  "assistant_tokens": 1110134,
+  "loss": 1.3738667112858407,
+  "perplexity": 3.9505970179858365,
+  "batch_tokens": 16384,
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "torch_version": "2.8.0+cu128"
+}
